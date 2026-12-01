@@ -1,0 +1,3 @@
+service routing protocols model multi-agent
+management ssh
+   idle-timeout 15

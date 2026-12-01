@@ -1,0 +1,6 @@
+configure
+    router
+        interface "system"
+        exit
+    exit
+exit all

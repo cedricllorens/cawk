@@ -17,7 +17,7 @@ total=0; list=
 for d in "$confs"/confs.*; do
 	[ -d "$d" ] || continue
 	case $d in *.censored) continue ;; esac
-	n=$(find -H "$d" -type f | wc -l) || { echo "cawk error: cannot count the configurations of $d ----"; exit 1; }
+	n=$(find -H "$d" \( -type f -o -type l \) | wc -l) || { echo "cawk error: cannot count the configurations of $d ----"; exit 1; }
 	[ "$n" -gt 0 ] || continue
 	total=$((total + n)); list="$list${list:+, }${d##*/confs.} $n"
 done
@@ -49,7 +49,7 @@ if [ -f "$csv" ]; then
 	sum=$(awk -F';' '$6 == "error" || $6 == "warning" || $6 == "psirt" || $6 == "pass" { c[$6]++ } END { printf "error %d | warning %d | psirt %d | pass %d", c["error"], c["warning"], c["psirt"], c["pass"] }' "$csv") \
 		|| { echo "cawk error: cannot read $csv ----"; exit 1; }
 	echo "  assessment : $(day "$csv"), $sum"
-	[ -z "$(find -H "$confs" -type f -newer "$csv" 2>/dev/null | head -1)" ] || stale=yes
+	[ -z "$(find -L "$confs" -type f -newer "$csv" 2>/dev/null | head -1)" ] || stale=yes
 	[ -z "$stale" ] || echo "  assessment : the configurations are newer than the report"
 else
 	echo "  assessment : none yet"

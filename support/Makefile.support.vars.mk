@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : EVERY global variable (paths, options, lists, helpers): the only file defining variables, included first; explained by gmake help vars
+# (see CLAUDE.md, Build System Architecture)
+
 
 # ===============================================================================
 # EVERY GLOBAL VARIABLE OF CAWK LIVES IN THIS FILE (and only here)
@@ -21,7 +24,7 @@
 # ===============================================================================
 
 # Current cawk release, printed by `gmake version`, the help logo and the html report
-CAWK_RELEASE = v5.1.2
+CAWK_RELEASE = v5.2.0
 
 # Command used to remove files and to run gmake itself (sub-makes, help messages)
 RM ?= rm
@@ -111,11 +114,17 @@ RUN_DIRS_FIND = find -L tests -maxdepth 1 -name 'run_*' -type d 2>/dev/null | se
 # SUPPLIERS/PLATFORMS SCOPE
 # ===============================================================================
 
-# Suppliers supported by cawk (one confs.<supplier>, tests.<supplier> and tests.<supplier>.psirt directory each)
+# Suppliers supported by cawk (one confs.<supplier>, tests.<supplier> and tests.<supplier>.psirt directory each),
+# by domain: data centers (arista-eos cisco-nxos), operator/ISP (cisco-ios cisco-xr cisco-xe cisco-cedge cisco-viptela
+# cisco-sdnios juniper-junos huawei-vrp nokia-sros 6wind-linux ekinops-oneos), security (fortinet-fortios paloalto-panos
+# packetfilter-fwcli checkpoint-fwcli iptables-fwcli); the list stays flat, the domain only organizes the documentation
 SUPPLIER_SCOPE = cisco-ios cisco-xr juniper-junos huawei-vrp fortinet-fortios \
                  nokia-sros paloalto-panos cisco-viptela cisco-cedge cisco-xe \
                  cisco-sdnios packetfilter-fwcli checkpoint-fwcli iptables-fwcli \
-                 6wind-linux ekinops-oneos
+                 6wind-linux ekinops-oneos arista-eos cisco-nxos
+
+# Supplier names without their "-xxx" suffix (cisco, fortinet, ...): a test file named *.<prefix>.gawk* is never compiled nor run (check_deprecated_names)
+SUPPLIER_PREFIXES = $(sort $(foreach s,$(SUPPLIER_SCOPE),$(firstword $(subst -, ,$(s)))))
 
 # Suppliers processed by one check: supplier= restricts to one, the whole scope otherwise
 CHECK_SCOPE = $(if $(strip $(supplier)),$(strip $(supplier)),$(SUPPLIER_SCOPE))
@@ -126,7 +135,7 @@ CHECK_SCOPE = $(if $(strip $(supplier)),$(strip $(supplier)),$(SUPPLIER_SCOPE))
 
 # Words accepted on the command line besides the variables of this file (parameters of the targets, not options):
 # any other NAME=value is rejected by support/Makefile.support.cmdline.mk (a typo such as PSIRT_ONY=yes would be silently ignored)
-CMDLINE_PARAMS = audit supplier topic in out args collector dir file sync scope regexinventory regexos regexpathexclude regexinventoryexclude FORCE HELP_NOLOGO CO_AUTHOR cc dst SHELL
+CMDLINE_PARAMS = audit supplier topic in out args collector dir file sync scope regexinventory regexos regexpathexclude regexinventoryexclude FORCE HELP_NOLOGO CO_AUTHOR cc dst SHELL test confs tests
 
 # ===============================================================================
 # PER-SUPPLIER VARIABLES (generated)
@@ -247,8 +256,8 @@ MAKE_LOAD_AVG ?= $(shell nproc 2>/dev/null || echo 3)
 # ASSESSMENT & REPORTING OPTIONS
 # ===============================================================================
 
-# File selection filter for find (exclude directories)
-FIND_CONF_SELECT = ! -type d
+# File selection filter for find on the configurations: regular files or symbolic links (never -type f alone, never ! -type d)
+FIND_CONF_SELECT = \( -type f -o -type l \)
 
 # Generate JSON reports alongside text reports (yes/no)
 JSON ?= no
@@ -304,7 +313,7 @@ CRLF ?= yes
 
 # Censor the final csv reports (yes/no): assessment.*.csv become assessment.*.censored.csv (the error_line column only, CENSOR_LEVEL), the originals are removed,
 # the timeline, json and html reports are built from the censored csv. no: the csv reports are left as they are
-SECRETSCAN ?= no
+SECRETSCAN ?= yes
 ifeq ($(strip $(SECRETSCAN)),yes)
 CSV_EXT = .censored.csv
 JSON_EXT = .censored.json
@@ -360,8 +369,46 @@ DEPRECATED_FILES = database/scripts/data_set.script.sh:common/data_set.script.sh
 # a `cawk error: <message> ----` is shown, without exit 1, and the target goes on
 INTEGRITY_FATAL = no
 
+# Prefix of the final message of tests_check_nok ("cawk <prefix> audit=X done ----"), set to "integrity tests_check" by check_tests_audit
+TESTS_CHECK_LABEL = tests_check
+
+# Context of the current invocation: repo for check_repo/check/check_track, run or run_<audit> for check_run
+# (anything else lands in run): suffix of the per-context staging directory of the phase errors, so that
+# concurrent runs never reset each other's staging (logs/phase_err_<context>)
+CAWK_CONTEXT = $(if $(filter check_repo check check_track check_parallel check_debug check_update,$(MAKECMDGOALS)),repo,$(if $(strip $(audit)),run_$(audit),run))
+
 # Staging directory of the errors of the phases run before the logs of the context exist (integrity, compile, catalog_dir, exceptions_dir, tests_copy, deprecated), moved by check_repo/check_run to logs/<context>/<phase>.<name>.err
-PHASE_ERR_DIR = $(LOGS_PATH)/phase_err
+PHASE_ERR_DIR = $(LOGS_PATH)/phase_err_$(CAWK_CONTEXT)
+
+# ===============================================================================
+# LOCKS (critical sections on the central databases)
+# ===============================================================================
+
+# Directory holding the lock files (never in tmp/, wiped by clean_tmp), gitignored. One lock file per
+# scope (<scope>.lock) holding "pid goals date". Only the writes of the central databases run under the
+# "db" lock (cawk_lock_acquire / cawk_lock_release of support/Makefile.support.lock.mk): database/db_*.txt
+# and the generated database/db_info.txt, db_exception.txt, db_nist_mappings.json. Everything else shared
+# is namespaced per context or per pid (tag), so several audits can be assessed in parallel
+CAWK_LOCK_DIR = $(CURDIR)/.cawk-lock
+
+# yes (default): a target that finds the db lock held by a living process waits for it (one poll every
+# CAWK_LOCK_POLL seconds) instead of failing; no: fails at once with cawk error. The only exit 1 is when
+# CAWK_LOCK_TIMEOUT is reached (0 = wait forever, never exit 1). A lock whose pid is dead is stolen at once
+CAWK_LOCK_WAIT ?= yes
+
+# Seconds to wait for the db lock before failing with cawk error (0 = wait forever)
+CAWK_LOCK_TIMEOUT ?= 3600
+
+# Seconds between two polls of the db lock while waiting (the critical sections last milliseconds)
+CAWK_LOCK_POLL ?= 1
+
+# Owner of the run markers (CAWK_LOCK_DIR/run.<tag>): pid of the top gmake, evaluated once by the top
+# gmake and exported, so every sub-make of an assessment shares its owner (an unrelated gmake has its
+# own pid and is refused on a context being assessed). Not an option: never set it by hand
+ifeq ($(origin CAWK_RUN_OWNER),undefined)
+CAWK_RUN_OWNER := $(shell echo $$PPID)
+endif
+export CAWK_RUN_OWNER
 
 # ===============================================================================
 # MACRO HELPERS
@@ -370,12 +417,18 @@ PHASE_ERR_DIR = $(LOGS_PATH)/phase_err
 # A comma, for the arguments of $(if ...) inside cawk_filter_idx
 cawk_comma := ,
 
+# A single quote, to pass a raw command-line value (a regex of check_confs) to a single-quoted shell word
+cawk_squote := '
+
 # ===============================================================================
 # HELP
 # ===============================================================================
 
 # Sections of gmake help: gmake help lists them, gmake help <section> prints one (the section words are no-op goals only while help is a goal)
-HELP_SECTIONS = info main assessment sync collect tests exceptions checks view email postaudit backup database catalog roles git censor vars
+HELP_SECTIONS = info main cleanup assessment sync collect tests exceptions checks view email postaudit backup database catalog roles git censor vars locks
+
+# Width of every help line, separators included (validate/messages fails on a longer line)
+HELP_WIDTH = 115
 
 # The positional word of gmake help [section] (every goal but help)
 HELP_POS = $(strip $(filter-out help,$(MAKECMDGOALS)))

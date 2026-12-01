@@ -1,0 +1,37 @@
+! Command: show running-config
+! device: sw-dc02 (DCS-7280SR-48C6, EOS-4.28.5M)
+!
+transceiver qsfp default-mode 4x10G
+!
+service routing protocols model multi-agent
+!
+hostname sw-dc02
+!
+platform trident mmu queue profile lossless
+!
+enable password 0 FAKEenablepassword
+!
+username admin privilege 15 password 0 FAKEpassword
+!
+snmp-server community public ro
+snmp-server community private rw
+!
+management telnet
+   no shutdown
+!
+management api http-commands
+   protocol http
+   no shutdown
+!
+interface Ethernet1
+   description server-01
+   switchport mode access
+   switchport access vlan 10
+!
+interface Ethernet2
+   no shutdown
+!
+interface Management1
+   ip address 192.0.2.101/24
+!
+end

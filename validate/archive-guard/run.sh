@@ -77,6 +77,8 @@ t "clean_archive_run_audit keeps the recent archive" exists "$new"
 
 t "check refused when the run contexts hold archives" refused gmake check_archive_guard
 t "check_archive_guard has no bypass" refused gmake check_archive_guard CHECK_ALLOW_DATA=yes FORCE=yes
+warned() { gmake check_archive_guard 2>&1 | grep -q "^cawk warning: named audits exist (.*$AUDIT"; }
+t "check warns that a named audit exists (package validation without configured audits)" warned
 rm -f "$new" "$old"
 [ "$foreign" -eq 1 ] || t "check_archive_guard passes without archive" gmake check_archive_guard
 

@@ -190,6 +190,7 @@ Before pushing, verify:
 ## Getting Help
 
 - Check [CLAUDE.md](CLAUDE.md) for the technical reference and [CAWK_CODE_RULES.md](docs/CAWK_CODE_RULES.md) for the development rules
+- Start with the [docs index](docs/README.md); to write a test follow [CAWK_WRITING_TESTS.md](docs/CAWK_WRITING_TESTS.md); a new suite of `validate/` comes with its `README.md`
 - Review recent commits and PRs for examples
 - Open an issue to ask questions
 

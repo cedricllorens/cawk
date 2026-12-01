@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : global_loggingtimestamp_set.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <logging timestamp> is set
+# @description : the log records must carry a precise timestamp to be correlated
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : AU-12 | Audit and Accountability | Ensure audit record generation is enabled
+# @risk_level : low
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^logging timestamp/ {
+	print_err("global_loggingtimestamp_set.cisco-nxos.gawk",$0,FNR,"low","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("global_loggingtimestamp_set.cisco-nxos.gawk","<logging timestamp> is not set",0,"low","error");
+}
+
+END {
+}

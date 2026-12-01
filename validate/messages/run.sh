@@ -24,13 +24,22 @@ bad=$(for f in $FILES; do case "$f" in *.sh) head -1 "$f" | grep -q '^#!/bin/sh$
 [ -z "$bad" ] || nok "non-POSIX shebang, must be #!/bin/sh: $bad"
 
 # 2 unknown audit: fails at once, with the action, before any clean, build or scan
-for t in check_run tests_run view_run view_run_error censor_run censor_logs_run censor_report_run; do
+for t in check_run tests_run tests_check_nok view_run view_run_error censor_run censor_logs_run censor_report_run; do
 	out=$(gmake $t audit=$AUDIT 2>&1); rc=$?
 	[ $rc -ne 0 ] || nok "$t audit=$AUDIT exits 0"
 	echo "$out" | grep -q "^cawk error: audit $AUDIT does not exist (create it with: gmake create_audit audit=$AUDIT" || nok "$t audit=$AUDIT: no explicit message"
 	[ "$(echo "$out" | grep -c '^cawk ')" -eq 1 ] || nok "$t audit=$AUDIT ran something before failing"
 done
 [ ! -e reports/run_$AUDIT ] || nok "reports/run_$AUDIT created"
+
+# 2b numeric and yes/no options: explicit cawk error, never a shell error
+for kv in MAKE_FILES_PER_TARGET=abc MAKE_FILES_PER_TARGET_PSIRT=abc MAKE_FILES_PER_TARGET_MAX=abc CAWK_LOCK_POLL=abc CAWK_LOCK_TIMEOUT=abc VERBOSE=maybe COLLECT=maybe ALL_ARCHIVE=maybe CAWK_LOCK_WAIT=maybe; do
+	out=$(gmake check_supplier $kv 2>&1); rc=$?
+	[ $rc -ne 0 ] || nok "check_supplier $kv exits 0"
+	echo "$out" | grep -q "^cawk error: ${kv%%=*} is not " || nok "check_supplier $kv: no explicit message: $out"
+	echo "$out" | grep -qi 'illegal number' && nok "check_supplier $kv: shell error"
+done
+gmake check_supplier CAWK_LOCK_TIMEOUT=0 > /dev/null 2>&1 || nok "CAWK_LOCK_TIMEOUT=0 must be accepted"
 
 # 3 missing audit= on delete_audit
 out=$(gmake delete_audit FORCE=yes 2>&1); rc=$?
@@ -66,7 +75,15 @@ out=$(gmake help topic=zz_no_such_word 2>&1); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q '^cawk error: no help line holds <zz_no_such_word>' || nok "help topic of an unknown word"
 out=$(gmake help clean 2>&1); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q 'search a word with: gmake help topic=clean' && ! echo "$out" | grep -q '^cawk clean' || nok "gmake help <target> must fail without building the target"
-gmake help 2>&1 | grep -q '^# quick start' || nok "gmake help has no quick start"
+gmake help 2>&1 | grep -q '^# -- quick start' || nok "gmake help has no quick start"
+
+# 6b help layout: no line wider than HELP_WIDTH, separators included (a long description goes on a "#     - " continuation line)
+width=$(sed -n 's/^HELP_WIDTH = //p' support/Makefile.support.vars.mk)
+[ -n "$width" ] || nok "HELP_WIDTH not found"
+long=$({ gmake help; gmake help all; } 2>&1 | awk -v w="${width:-115}" 'length > w { print length ": " substr($0, 1, 60) }')
+[ -z "$long" ] || nok "help lines wider than $width: $long"
+sep=$(gmake help all HELP_NOLOGO=yes 2>&1 | grep -c '^# == CAWK ')
+[ "$sep" -eq "$(echo $sections | wc -w)" ] || nok "gmake help all shows $sep section titles, expected one per section of HELP_SECTIONS"
 
 # 7 status: needs an existing audit, shows the next command
 out=$(gmake status audit=$AUDIT 2>&1); rc=$?
@@ -111,6 +128,10 @@ echo "$out" | grep -q '^cawk 3 entries, 2 incomplete' || nok "database_view_sync
 [ "$(echo "$out" | grep -c '^- - - - - -')" -ge 12 ] || nok "database_view: separator missing between entries"
 echo "$out" | grep -q '^cawk error' && nok "database_view reports an error on incomplete lines"
 rm -rf "$DBV"
+
+# 7 check, check_parallel and check_track no longer need FORCE=yes: no check_force guard, archives stay protected by check_archive_guard
+grep -q 'check_force' support/Makefile.support.check.mk support/Makefile.support.check.track.mk && nok "check_force guard still referenced"
+grep -q '^check: check_archive_guard' support/Makefile.support.check.mk || nok "check is not behind check_archive_guard"
 
 [ $fail -eq 0 ] || exit 1
 echo "cawk validate messages done ----"

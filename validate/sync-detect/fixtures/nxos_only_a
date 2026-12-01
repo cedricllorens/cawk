@@ -1,0 +1,3 @@
+!Command: show running-config
+version 9.3(10) Bios:version 05.45
+hostname nxos-a-only

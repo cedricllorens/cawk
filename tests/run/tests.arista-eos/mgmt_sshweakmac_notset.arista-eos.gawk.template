@@ -1,0 +1,49 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : mgmt_sshweakmac_notset.arista-eos.gawk
+# @supplier : arista-eos
+# @purpose : check if <management ssh weak mac> is not set
+# @description : hmac-md5 is a deprecated ssh mac, only strong macs must be configured
+# @actions : remove the statements from the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : SC-8 | System and Communications Protection | Ensure transmission confidentiality and integrity
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+	inblock = 0;
+}
+
+/^management ssh/ {
+	inblock = 1;
+	next;
+}
+
+/^([^[:space:]]|$)/ {
+	inblock = 0;
+}
+
+inblock && /^[[:space:]]+mac .*hmac-md5/ {
+	print_err("mgmt_sshweakmac_notset.arista-eos.gawk",$0,FNR,"medium","error");
+	pass = 0;
+}
+
+ENDFILE {
+	if ( pass ) print_err("mgmt_sshweakmac_notset.arista-eos.gawk","<management ssh weak mac> is not set",0,"medium","pass");
+}
+
+END {
+}

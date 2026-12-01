@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : check_track: the check run with a per-phase trace in checkdiff/track, check_track_explain, check_track_update, clean_track
+# (see CLAUDE.md, Build System Architecture)
+
 
 # check_track runs gmake check unchanged through a SHELL wrapper that records, per phase,
 # the counter written in checkdiff.new, the sorted content the counter counted, its command

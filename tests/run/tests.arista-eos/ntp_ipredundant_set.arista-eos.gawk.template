@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : ntp_ipredundant_set.arista-eos.gawk
+# @supplier : arista-eos
+# @purpose : check if <ntp server> is set at least twice
+# @description : two ntp servers at least are required, one failing source must not break the time synchronization
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : AU-8(1) | Audit and Accountability | Ensure time synchronization with authoritative source is configured
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	count = 0;
+}
+
+/^ntp server / {
+	print_err("ntp_ipredundant_set.arista-eos.gawk",$0,FNR,"medium","pass");
+	count++;
+	next;
+}
+
+ENDFILE {
+	if ( count < 2 ) print_err("ntp_ipredundant_set.arista-eos.gawk","<ntp server> is set less than twice (" count ")",0,"medium","error");
+}
+
+END {
+}

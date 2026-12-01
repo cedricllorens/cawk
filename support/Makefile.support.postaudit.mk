@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : post-audit execution targets (database/scripts/database_postaudit.script.sh)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   postaudit_run postaudit_run_audit

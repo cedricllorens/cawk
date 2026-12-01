@@ -1,0 +1,11 @@
+service routing protocols model multi-agent
+!
+platform sand mdb profile balanced
+!
+interface Ethernet1
+   no shutdown
+!
+interface Management1
+   ip address 192.0.2.103/24
+!
+end

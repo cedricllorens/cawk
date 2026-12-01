@@ -1,0 +1,5 @@
+service routing protocols model multi-agent
+management ssh
+   idle-timeout 15
+version 9.3(10) Bios:version 05.45
+feature bgp

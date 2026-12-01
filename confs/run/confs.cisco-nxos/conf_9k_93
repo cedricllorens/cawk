@@ -1,0 +1,72 @@
+!Command: show running-config
+!Running configuration last done at: Mon Jan  1 00:00:00 2024
+!Time: Mon Jan  1 00:00:00 2024
+
+version 9.3(10) Bios:version 05.45
+hostname nx-dc01
+vdc nx-dc01 id 1
+  limit-resource vlan minimum 16 maximum 4094
+  limit-resource vrf minimum 2 maximum 4096
+
+feature nxapi
+feature bgp
+feature ospf
+feature interface-vlan
+feature vn-segment-vlan-based
+feature lacp
+feature vpc
+feature lldp
+feature nv overlay
+no feature telnet
+password strength-check
+
+copp profile strict
+
+no ip domain-lookup
+banner motd #Authorized access only#
+username admin password 5 $5$FAKEsalt$FAKEhashFAKEhashFAKEhashFAKEhashFAK  role network-admin
+ip access-list MGMT-ACL
+  10 permit ip 192.0.2.0/24 any
+  20 deny ip any any log
+snmp-server user admin network-admin auth sha FAKEauthkey priv aes-128 FAKEprivkey localizedkey
+snmp-server host 192.0.2.30 traps version 3 priv admin
+tacacs-server host 192.0.2.20 key 7 "FAKEtacacskey"
+aaa group server tacacs+ TACACS-GROUP
+  server 192.0.2.20
+  use-vrf management
+aaa authentication login default group TACACS-GROUP local
+aaa authorization commands default group TACACS-GROUP local
+aaa accounting default group TACACS-GROUP
+ntp server 192.0.2.1 use-vrf management
+ntp authenticate
+logging server 192.0.2.10 6 use-vrf management
+logging timestamp milliseconds
+ssh key rsa 2048 force
+ssh login-attempts 3
+nxapi https port 443
+no nxapi http
+
+vrf context management
+  ip route 0.0.0.0/0 192.0.2.254
+
+interface mgmt0
+  vrf member management
+  ip address 192.0.2.100/24
+
+interface Ethernet1/1
+  description server-01
+  switchport
+  switchport mode access
+  switchport access vlan 10
+  spanning-tree port type edge
+  storm-control broadcast level 1.00
+  no shutdown
+
+interface Ethernet1/2
+  shutdown
+
+line console
+  exec-timeout 5
+line vty
+  exec-timeout 5
+  access-class MGMT-ACL in

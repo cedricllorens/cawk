@@ -7,13 +7,29 @@
 # this program checks the cawk toolchain (required, support and optional
 # tools, GNU versions of the required ones) and prints system and cawk
 # information with a final OK/NOK verdict; it is informational only, it
-# always exits 0 so that gmake system and gmake gitcheck never break on it
+# always exits 0 so that gmake system and gmake gitcheck never break on it,
+# but a NOK verdict always prints a cawk error: line (with the report in full
+# mode, alone in quiet mode where it is the only output)
 #
-# usage: gmake system (or: sh system/cawk_check_system, from the cawk root)
+# usage: gmake system (or: sh system/cawk_check_system [full|quiet], from the cawk root)
+#   full  (default): the complete report, always exit 0
+#   quiet           : no output except the cawk error: line on NOK, always exit 0
+#                     (the check_system target, prerequisite of check_repo and check_run)
 # ---------------------------------------------------------------------
 
 LC_ALL=C
 export LC_ALL
+
+MODE=${1:-full}
+case "$MODE" in
+full|quiet) ;;
+*) echo "cawk error: usage: $0 [full|quiet] ----" ; exit 1 ;;
+esac
+# quiet mode: the report goes to /dev/null, fd 3 keeps the real stdout for the cawk error: line
+if [ "$MODE" = "quiet" ]; then
+	exec 3>&1
+	exec >/dev/null
+fi
 
 CHECKED=0
 FOUND=0
@@ -134,6 +150,12 @@ if [ "$missing" -ne 0 ]; then
 	echo "cawk warning: system check found $missing missing support or optional tool(s), see the warnings above ----"
 fi
 if [ "$MISSING_REQUIRED" -ne 0 ]; then
+	nok="cawk error: system check NOK, $MISSING_REQUIRED required tool(s) missing or not GNU (gawk, gmake, m4), cawk cannot run, run gmake system for the full report ----"
+	if [ "$MODE" = "quiet" ]; then
+		printf '%s\n' "$nok" >&3
+	else
+		echo "$nok"
+	fi
 	echo "cawk system result : NOK, $MISSING_REQUIRED missing, unreadable or non GNU required tool(s), cawk cannot run ----"
 else
 	echo "cawk system result : OK, cawk is ready to use ----"

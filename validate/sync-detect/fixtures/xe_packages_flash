@@ -1,0 +1,9 @@
+!
+version 16.9
+boot system flash:packages.conf
+hostname xe-r2
+!
+line vty 0 4
+ transport input ssh
+!
+end

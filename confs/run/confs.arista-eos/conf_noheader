@@ -1,0 +1,27 @@
+service routing protocols model multi-agent
+!
+hostname sw-dc03
+!
+platform trident forwarding-table partition flexible exact-match 16384 l2-shared 98304 l3-shared 131072
+!
+ntp server 192.0.2.1
+!
+logging host 192.0.2.10
+!
+aaa authentication login default local
+!
+no enable password
+!
+username admin privilege 15 role network-admin secret sha512 $6$FAKEsalt$FAKEhashFAKEhashFAKEhashFAKEhashFAKEhash
+!
+management api http-commands
+   protocol https
+   no shutdown
+!
+interface Ethernet1
+   switchport mode access
+!
+interface Management1
+   ip address 192.0.2.102/24
+!
+end

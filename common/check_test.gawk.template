@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------
 # This script checks that a cawk test code is compliant with
 # internal coding rules
-#  in case of error, start print message with cawk test error: and to end with NOK
+#  in case of error, start print message with cawk error: and to end with NOK ----
 #  in case of success, start print message with cawk test pass : and to end with OK
 # -----------------------------------------------------------------------
 
@@ -62,7 +62,7 @@ function is_literal(arg) {
 }
 
 function fail(msg) {
-    print "cawk test error: " msg " NOK"
+    print "cawk error: " msg " NOK ----"
     error_count++
 }
 
@@ -85,11 +85,17 @@ BEGINFILE {
     code = ""
     code_lines = 0
 
+    first_line = ""
+    has_common_include = 0
+    delete used_risks
+    delete risk_set
     delete tags
     delete kept_fnr
     delete arrays_in_beginfile
     delete arrays_deleted_in_beginfile
 }
+
+FNR == 1 { first_line = $0 }
 
 # metadata tags live in comments: read them before comments are skipped
 # tags[name] keeps the value of every "# @name : value" line (last one wins)
@@ -115,6 +121,15 @@ BEGINFILE {
 
     if ($0 ~ /^[[:space:]]*ENDFILE[[:space:]]*\{/) {
         has_endfile = 1
+    }
+
+    if ($0 ~ /^@include[[:space:]]+"common\/common\.gawk"/) {
+        has_common_include = 1
+    }
+
+    # a %SED_*% placeholder left in the code was not substituted by support/tests.sed (comments are skipped above)
+    if (match($0, /%SED_[A-Za-z0-9_]+%/)) {
+        fail("unsubstituted placeholder " substr($0, RSTART, RLENGTH) " (in " FILENAME " line " FNR ")")
     }
 
     # track if we are in BEGINFILE block
@@ -182,6 +197,14 @@ ENDFILE {
         fail("no ENDFILE block: the test cannot report a pass (in " FILENAME ")")
     }
 
+    # the compiled test must be executable by gawk and load the common library (print_err)
+    if (first_line !~ /^#!.*gawk/) {
+        fail("first line is not a gawk shebang: " first_line " (in " FILENAME ")")
+    }
+    if (!has_common_include) {
+        fail("missing @include \"common/common.gawk\" (in " FILENAME ")")
+    }
+
     # names must agree with the file: metadata tags and directory
     if ("test_name" in tags && tags["test_name"] != filename) {
         fail("@test_name=" tags["test_name"] " does not match file=" filename " (in " FILENAME ")")
@@ -215,6 +238,19 @@ ENDFILE {
                 if (risk_parts[tag_i] !~ /^(high|medium|low|info)$/) {
                     fail("invalid @risk_level value=\"" risk_parts[tag_i] "\" (must be a pipe-separated list of: high, medium, low, info) (in " FILENAME ")")
                 }
+                risk_set[risk_parts[tag_i]] = 1
+            }
+        }
+
+        # @nist800-53_ref: "<ID> | <family> | <text>", fields separated by | (never a comma)
+        if (tags["nist800-53_ref"] != "") {
+            nist_n = split(tags["nist800-53_ref"], nist_parts, /[[:space:]]*\|[[:space:]]*/)
+            if (nist_n < 3) {
+                fail("@nist800-53_ref must have 3 fields separated by | (ID | family | text), found " nist_n " (in " FILENAME ")")
+            } else if (nist_parts[1] ~ /,/) {
+                fail("@nist800-53_ref: separate the values with | and not with a comma: " nist_parts[1] " (in " FILENAME ")")
+            } else if (nist_parts[1] !~ /^[A-Z][A-Z]-[0-9]+(\([0-9]+\))?$/) {
+                fail("@nist800-53_ref: invalid control id \"" nist_parts[1] "\" (expected like CM-7 or CM-7(1)) (in " FILENAME ")")
             }
         }
     }
@@ -242,6 +278,8 @@ ENDFILE {
             }
             if (is_literal(args[4]) && literal_value(args[4]) !~ /^(high|medium|low|info)$/) {
                 fail("invalid risk_level=\"" literal_value(args[4]) "\" in print_err call (must be one of: high, medium, low, info) " where)
+            } else if (is_literal(args[4]) && !is_psirt && ("risk_level" in tags) && !(literal_value(args[4]) in risk_set)) {
+                fail("print_err risk_level=\"" literal_value(args[4]) "\" is not listed in @risk_level=" tags["risk_level"] " " where)
             }
             if (is_literal(args[5]) && literal_value(args[5]) !~ /^(pass|error|warning|psirt)$/) {
                 fail("invalid status_code=\"" literal_value(args[5]) "\" in print_err call (must be one of: pass, error, warning, psirt) " where)

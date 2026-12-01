@@ -1,0 +1,36 @@
+! Command: show running-config
+! device: sw-insecure (DCS-7050QX-32S, EOS-4.32.1F)
+!
+service routing protocols model multi-agent
+!
+hostname sw-insecure
+cdp run
+username baduser privilege 15 secret 5 $5$FAKEsalt$FAKEhashFAKEhashFAKEhash
+snmp-server user baduser public v3
+!
+management ssh
+   idle-timeout 15
+   mac hmac-md5
+   key-exchange diffie-hellman-group1-sha1
+!
+management console
+   idle-timeout 0
+!
+interface Ethernet1
+   switchport mode access
+   switchport access vlan 1
+   cdp enable
+!
+interface Port-Channel1
+   switchport mode trunk
+   switchport trunk native vlan 1
+!
+interface Vlan10
+   ip address 192.0.2.1/24
+   ip redirects
+   ipv6 redirects
+   ip directed-broadcast
+   ip unreachables
+   ip proxy-arp
+!
+end

@@ -40,9 +40,10 @@ t() {
 	else fail=$((fail+1)); echo "cawk nist-reference case error : $desc"; fi
 }
 
-# a target must run the copy rule when the shipped source is newer (dry run, nothing executed)
+# a target must run the copy rule when the shipped source is newer (dry run, nothing executed); the copy is
+# atomic (cp to "$DST.new.<pid>" then mv onto "$DST"), so match the source and the destination prefix
 has_copy_rule() {
-	gmake -n -W "$SRC" "$@" 2> /dev/null | grep -q "^cp -p \"$SRC\" \"$DST\""
+	gmake -n -W "$SRC" "$@" 2> /dev/null | grep -q "^cp -p \"$SRC\" \"$DST"
 }
 
 for target in check_database check_integrity catalog_build catalog_build_repo catalog_build_run nist_coverage_official check_repo check_run; do

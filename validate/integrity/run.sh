@@ -24,10 +24,24 @@ t() {
 	else fail=$((fail+1)); echo "cawk integrity case error : $desc"; fi
 }
 
+# test file with a truncated supplier name (TESTS_PATH overridden, nothing created in the tree)
+mkdir -p "$W/tests/repo/tests.fortinet-fortios"
+: > "$W/tests/repo/tests.fortinet-fortios/aaa_x_set.fortinet-fortios.gawk.template"
+gmake check_integrity TESTS_PATH="$W/tests" > "$W/n0.log" 2>&1
+t "truncated supplier: correct name accepted" grep -qx 'cawk integrity check test file names done ----' "$W/n0.log"
+: > "$W/tests/repo/tests.fortinet-fortios/aaa_y_set.fortinet.gawk.template"
+gmake check_integrity TESTS_PATH="$W/tests" > "$W/n1t.log" 2>&1; rc_n1t=$?
+t "truncated supplier: printed, no exit 1" test "$rc_n1t" -eq 0
+t "truncated supplier: explicit message" grep -q 'cawk error: test file .*aaa_y_set.fortinet.gawk.template has a truncated supplier name (fortinet), rename it with one of: fortinet-fortios' "$W/n1t.log"
+t "truncated supplier: correct file not reported" test "$(grep -c 'aaa_x_set' "$W/n1t.log")" -eq 0
+gmake check_integrity TESTS_PATH="$W/tests" INTEGRITY_FATAL=yes > /dev/null 2>&1
+t "truncated supplier: no exit 1 even with INTEGRITY_FATAL=yes" test "$?" -eq 0
+rm -f "$W/tests/repo/tests.fortinet-fortios/aaa_y_set.fortinet.gawk.template"
+
 OBS="DEPRECATED_FILES=Makefile:common/new_makefile"
 gmake check_integrity > "$W/ok.log" 2>&1; rc_ok=$?
 t "no obsolete file: exit 0" test "$rc_ok" -eq 0
-t "no obsolete file: trace" grep -qx 'cawk integrity check done: no obsolete file ----' "$W/ok.log"
+t "no obsolete file: trace" grep -qx 'cawk integrity check obsolete files done ----' "$W/ok.log"
 
 gmake check_integrity "$OBS" > "$W/ko.log" 2>&1; rc_ko=$?
 t "obsolete file: error shown, no exit 1" test "$rc_ko" -eq 0
@@ -39,7 +53,7 @@ t "check_repo: error shown" grep -q 'cawk error: obsolete file Makefile detected
 t "check_repo: not stopped by integrity" test "$(grep -c 'check_integrity' "$W/repo.log")" -eq 0
 t "check_repo: integrity error written to logs/repo/integrity.repo.err" grep -q '^obsolete file Makefile detected (now common/new_makefile), remove it: rm Makefile ----$' logs/repo/integrity.repo.err
 t "check_repo: integrity error scanned at the end" grep -q '^cawk error: obsolete file Makefile detected.*----$' "$W/repo.log"
-t "check_repo: no staging file left" test -z "$(ls logs/phase_err 2>/dev/null)"
+t "check_repo: no staging file left" test -z "$(ls logs/phase_err_repo 2>/dev/null)"
 
 [ -d "reports/run_integrtest" ] && { echo "cawk error: audit integrtest already exists, delete it first ----"; exit 2; }
 trap 'gmake delete_audit audit=integrtest FORCE=yes > /dev/null 2>&1; rm -rf "$W"' EXIT
@@ -48,6 +62,18 @@ gmake check_run audit=integrtest "$OBS" > "$W/run.log" 2>&1; rc_run=$?
 t "check_run goes on: error shown" grep -q 'cawk error: obsolete file Makefile detected' "$W/run.log"
 t "check_run goes on: computation runs" test "$(grep -c '^cawk compute' "$W/run.log")" -ne 0
 t "check_run: integrity error written to logs/run_integrtest/integrity.integrtest.err" grep -q '^obsolete file Makefile detected' logs/run_integrtest/integrity.integrtest.err
+# tests of the audit (check_tests_audit): a truncated supplier name is reported, never exit 1, the run goes on
+D=tests/run_integrtest/tests.fortinet-fortios
+mkdir -p "$D"; : > "$D/aaa_y_set.fortinet.gawk.template"
+gmake check_integrity audit=integrtest INTEGRITY_FATAL=yes > "$W/ta.log" 2>&1; rc_ta=$?
+t "audit tests: no exit 1 even with INTEGRITY_FATAL=yes" test "$rc_ta" -eq 0
+t "audit tests: truncated supplier name shown" grep -q 'cawk error: test file tests/run_integrtest/.*aaa_y_set.fortinet.gawk.template has a truncated supplier name (fortinet)' "$W/ta.log"
+t "audit tests: not compliant message" grep -qx 'cawk error: tests of audit integrtest are not cawk compliant (see the lines above) ----' "$W/ta.log"
+rm -f "$D/aaa_y_set.fortinet.gawk.template" "$D/aaa_y_set.fortinet.gawk"
+gmake check_integrity audit=integrtest > "$W/tb.log" 2>&1
+t "audit tests: compliant tests, tests_check done of the audit" grep -qx 'cawk integrity tests_check audit=integrtest done ----' "$W/tb.log"
+gmake check_integrity > "$W/tc.log" 2>&1
+t "no audit: no audit tests message" test "$(grep -c 'tests of audit' "$W/tc.log")" -eq 0
 gmake check_repo > "$W/repo_ok.log" 2>&1
 t "check_repo without error: no integrity log" test ! -e logs/repo/integrity.repo.err
 
@@ -105,15 +131,15 @@ t "censor_stdout with a censor file without include: explicit message" grep -q '
 rm -f "$C.orig"; cp -p "$W/censor.keep" "$C"
 t "censor_stdout with the core include: runs" gmake censor_stdout in=Makefile
 
-# phases run before the logs of the context exist: the error is staged in logs/phase_err, then moved into the logs of the context
+# phases run before the logs of the context exist: the error is staged in logs/phase_err_<context> (per context, so concurrent runs never reset each other's staging), then moved into the logs of the context
 gmake check_integrity > /dev/null 2>&1
 gmake catalog_build_run audit=nophaseaudit > "$W/p1.log" 2>&1
 gmake exceptions_build_run audit=nophaseaudit > "$W/p2.log" 2>&1
 t "catalog_dir: error shown" grep -q 'cawk error: tests/run_nophaseaudit directory does not exist ----' "$W/p1.log"
-t "catalog_dir: error staged" grep -qx 'tests/run_nophaseaudit directory does not exist ----' logs/phase_err/catalog_dir.err
-t "exceptions_dir: error staged" grep -qx 'exceptions/run_nophaseaudit directory does not exist ----' logs/phase_err/exceptions_dir.err
-gmake check_integrity > /dev/null 2>&1
-t "check_integrity resets the staging" test -z "$(ls logs/phase_err 2>/dev/null)"
+t "catalog_dir: error staged in the staging dir of the context" grep -qx 'tests/run_nophaseaudit directory does not exist ----' logs/phase_err_run_nophaseaudit/catalog_dir.err
+t "exceptions_dir: error staged in the staging dir of the context" grep -qx 'exceptions/run_nophaseaudit directory does not exist ----' logs/phase_err_run_nophaseaudit/exceptions_dir.err
+gmake check_integrity audit=nophaseaudit > /dev/null 2>&1
+t "check_integrity resets the staging of its context" test -z "$(ls logs/phase_err_run_nophaseaudit 2>/dev/null)"
 gmake catalog_build_run audit=nophaseaudit > /dev/null 2>&1
 gmake check_run audit=integrtest > "$W/p3.log" 2>&1
 t "check_run: staged error of a previous phase is not carried into the context logs" test ! -e logs/run_integrtest/catalog_dir.integrtest.err

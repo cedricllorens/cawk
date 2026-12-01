@@ -4,11 +4,14 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : cleanup targets (reports, backups, temporary files, logs, clean_censor_*); the destructive ones require FORCE=yes
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   clean clean_archive_older clean_archive_repo clean_archive_run  \
   clean_archive_run_audit clean_backup clean_force clean_orig clean_orig_info \
-  clean_report_repo clean_report_run clean_report_run_audit clean_tmp clean_logs \
+  clean_report_repo clean_report_run clean_report_run_audit clean_tmp clean_tmp_audit clean_tmp_repo clean_tmp_run clean_logs \
   clean_logs_repo clean_logs_run clean_logs_run_audit \
   clean_censor_repo clean_censor_run clean_censor_run_audit \
   clean_censor_logs_repo clean_censor_logs_run clean_censor_logs_run_audit \
@@ -83,17 +86,21 @@ clean_archive_repo:
 
 clean_report_run:
 ifeq ($(strip $(audit)),)
+	$(call cawk_lock_guard)
 	$(RM) -f $(REPORT_PATH)/run/* 2>/dev/null || true
 	$(ECHO_INFO) "cawk clean $(REPORT_PATH)/run done ----"
 else
+	$(call cawk_run_guard,run_$(audit))
 	$(RM) -f $(REPORT_PATH)/run_$(audit)/* 2>/dev/null || true
 	$(ECHO_INFO) "cawk clean $(REPORT_PATH)/run_$(audit) done ----"
 endif
 
 clean_archive_run:
 ifeq ($(strip $(audit)),)
+	$(call cawk_lock_guard)
 	$(call cawk_archive_purge,$(REPORT_PATH)/run/archives,$(REPORT_PATH)/run/archives)
 else
+	$(call cawk_run_guard,run_$(audit))
 	$(call cawk_archive_purge,$(REPORT_PATH)/run_$(audit)/archives,$(REPORT_PATH)/run_$(audit)/archives)
 endif
 
@@ -123,6 +130,7 @@ clean_censor_repo: check_supplier
 
 clean_censor_run: check_supplier
 ifeq ($(strip $(audit)),)
+	$(call cawk_lock_guard)
 	$(call cawk_censor_clean,$(CONFS_PATH)/run)
 	$(ECHO) "cawk clean $(CONFS_PATH)/run censored done ----"
 else
@@ -147,6 +155,7 @@ clean_censor_logs_repo: check_supplier
 
 clean_censor_logs_run: check_supplier
 ifeq ($(strip $(audit)),)
+	$(call cawk_lock_guard)
 	$(call cawk_censor_clean_dir,$(LOGS_PATH)/run)
 	$(ECHO) "cawk clean $(LOGS_PATH)/run.censored done ----"
 else
@@ -165,6 +174,7 @@ clean_censor_report_repo: check_supplier
 
 clean_censor_report_run: check_supplier
 ifeq ($(strip $(audit)),)
+	$(call cawk_lock_guard)
 	$(call cawk_censor_clean_dir,$(REPORT_PATH)/run)
 	$(ECHO) "cawk clean $(REPORT_PATH)/run.censored done ----"
 else
@@ -185,6 +195,34 @@ clean_tmp:
 	find $(TESTS_TMP) -type f -name "*.txt" -delete 2>/dev/null || true
 	find $(TESTS_TMP) -type f -name "*.b64" -delete 2>/dev/null || true
 	$(ECHO_INFO) "cawk clean tmp done ----"
+
+# clean_tmp_audit : same as clean_tmp but scoped to one audit (audit=<name>): only the pid/context-tagged
+# files of that audit are removed (tmp/*.<audit>.*, tmp/check_start.run_<audit>, tmp/logo_html.run_<audit>.b64),
+# so a concurrent check_run audit=<other> never loses its generated makefiles in tmp/
+#
+# The files of a context are matched by their ANCHORED prefix (Makefile.<tag>.*, conf_list_files.<tag>.*,
+# conf_list_tests.<tag>.*, catalog_tests.<tag>.txt, catalog_exceptions.<tag>.txt, logo_html.<tag>.b64,
+# check_start.<context>: tag = repo, run or the audit name, context = repo, run or run_<audit>), never by a
+# word inside the name: an audit named like a supplier or psirt cannot reach the files of another context
+# (the names repo and run are reserved by check_supplier)
+define cawk_clean_tmp_ctx
+find $(TESTS_TMP) -maxdepth 1 -type f \( -name "Makefile.$(1).*" -o -name "conf_list_files.$(1).*" -o -name "conf_list_tests.$(1).*" -o -name "catalog_tests.$(1).txt" -o -name "catalog_exceptions.$(1).txt" -o -name "check_start.$(2)" -o -name "logo_html.$(1).b64" \) -delete 2>/dev/null || true
+endef
+
+clean_tmp_audit:
+	@if [ -z "$(strip $(audit))" ]; then \
+		$(ECHO) "cawk error: audit= must be set to run clean_tmp_audit ----"; exit 1; \
+	else \
+		$(call cawk_clean_tmp_ctx,$(strip $(audit)),run_$(strip $(audit))); \
+		$(ECHO_INFO) "cawk clean tmp of audit $(strip $(audit)) done ----"; \
+	fi
+
+# clean_tmp_repo / clean_tmp_run : the same for the contexts repo and run (check_repo, check_run and sync_run without audit=)
+clean_tmp_repo:
+	@$(call cawk_clean_tmp_ctx,repo,repo); $(ECHO_INFO) "cawk clean tmp of repo done ----"
+
+clean_tmp_run:
+	@$(call cawk_clean_tmp_ctx,run,run); $(ECHO_INFO) "cawk clean tmp of run done ----"
 
 # clean_logs_repo/clean_logs_run are called by check_repo/check_run at the start of each
 # assessment, so a run's logs only ever reflect that run. clean_logs itself (the cross-scope
@@ -215,9 +253,11 @@ clean_logs_run:
 		exit 1; \
 	fi
 ifeq ($(strip $(audit)),)
+	$(call cawk_lock_guard)
 	$(RM) -f $(LOGS_PATH)/run/*.err 2>/dev/null || true
 	$(ECHO_INFO) "cawk clean $(LOGS_PATH)/run done ----"
 else
+	$(call cawk_run_guard,run_$(audit))
 	$(RM) -f $(LOGS_PATH)/run_$(audit)/*.err 2>/dev/null || true
 	$(ECHO_INFO) "cawk clean $(LOGS_PATH)/run_$(audit) done ----"
 endif

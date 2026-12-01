@@ -1,0 +1,7 @@
+version 12.2
+!
+diagnostic bootup level minimal
+platform qos performance-monitor
+platform ip features sequential
+!
+line vty 0 4

@@ -1,0 +1,60 @@
+!Command: show running-config
+!Running configuration last done at: Mon Jan  1 00:00:00 2024
+!Time: Mon Jan  1 00:00:00 2024
+
+version 10.4(3) Bios:version 05.51
+hostname nx-dc03
+vdc nx-dc03 id 1
+  limit-resource vlan minimum 16 maximum 4094
+
+feature nxapi
+feature bgp
+feature interface-vlan
+feature lacp
+feature lldp
+no feature telnet
+password strength-check
+
+copp profile strict
+
+username admin password 5 $5$FAKEsalt$FAKEhashFAKEhashFAKEhashFAKEhashFAK  role network-admin
+ip access-list MGMT-ACL
+  10 permit ip 192.0.2.0/24 any
+snmp-server user admin network-admin auth sha FAKEauthkey priv aes-128 FAKEprivkey localizedkey
+tacacs-server host 192.0.2.20 key 7 "FAKEtacacskey"
+aaa group server tacacs+ TACACS-GROUP
+  server 192.0.2.20
+  use-vrf management
+aaa authentication login default group TACACS-GROUP local
+aaa authorization commands default group TACACS-GROUP local
+ntp server 192.0.2.1 use-vrf management
+ntp authenticate
+logging server 192.0.2.10 6 use-vrf management
+logging timestamp milliseconds
+ssh kexalgos ecdh-sha2-nistp384
+ssh ciphers aes256-ctr
+ssh macs hmac-sha2-512
+ssh key ecdsa 384 force
+nxapi https port 443
+
+vrf context management
+  ip route 0.0.0.0/0 192.0.2.254
+
+interface mgmt0
+  vrf member management
+  ip address 192.0.2.102/24
+
+interface Ethernet1/1
+  description server-01
+  switchport
+  switchport mode access
+  switchport access vlan 10
+  storm-control broadcast level 1.00
+  no shutdown
+
+interface Ethernet1/2
+  shutdown
+
+line vty
+  exec-timeout 5
+  access-class MGMT-ACL in

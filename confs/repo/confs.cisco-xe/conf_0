@@ -4,6 +4,8 @@ service timestamps debug datetime msec
 service timestamps log datetime msec
 srvice password-encryption
 !
+platform qfp utilization monitor load 80
+!
 no ip bootp server
 no ip finger
 no ip source-route

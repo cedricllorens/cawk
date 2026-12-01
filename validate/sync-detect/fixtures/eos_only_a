@@ -1,0 +1,5 @@
+service routing protocols model multi-agent
+!
+hostname eos-a-only
+!
+end

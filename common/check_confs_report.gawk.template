@@ -1,0 +1,95 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like SED_GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# this script prints the report of gmake check_confs from its temporary files, in one pass :
+#   detect.tsv   supplier<TAB>conf<TAB>evidence of every conf tested
+#   skipped.tsv  conf<TAB>reason of every file found and not tested
+#   tests.tsv    supplier<TAB>test of every test run
+#   results.csv  the raw test results conf;test;error_line;line_nb;risk;status (error_line may hold ';')
+#
+# environment (no awk escape processing of the regex given by the user) :
+#   CHECK_CONFS_SPEC   the confs= value, CHECK_CONFS_KIND file, directory or regex, CHECK_CONFS_BASE the search base
+#   CHECK_CONFS_TESTS  the tests directory used (tests/repo, tests/run or tests/run_<audit>)
+#
+# exit 1 on a result line without its 6 fields (a test broke the cawk csv format), 0 otherwise
+#
+# usage: check_confs_report.gawk detect.tsv skipped.tsv tests.tsv results.csv
+# ------------------------------------------------------------
+
+BEGIN {
+	if (ARGC != 5) {
+		print "cawk error: usage: check_confs_report.gawk detect.tsv skipped.tsv tests.tsv results.csv ----" > "/dev/stderr";
+		exit 1;
+	}
+	nb_detect = 0; nb_skipped = 0; nb_issue = 0; malformed = 0;
+}
+
+FILENAME == ARGV[1] {
+	split($0, f, "\t");
+	supplier_of[f[2]] = f[1];
+	confs[f[1]]++;
+	nb_detect++;
+	next;
+}
+
+FILENAME == ARGV[2] {
+	split($0, f, "\t");
+	skipped[++nb_skipped] = "cawk warning: check_confs : " f[1] " : " f[2] ", not tested ----";
+	next;
+}
+
+FILENAME == ARGV[3] {
+	split($0, f, "\t");
+	tests[f[1]]++;
+	next;
+}
+
+# results.csv : the error_line is the fields 3 to NF-3, it may hold ';'
+{
+	n = split($0, r, ";");
+	if (n < 6) {
+		if (malformed++ == 0) first_malformed = $0;
+		next;
+	}
+	conf = r[1]; test = r[2]; status = r[n]; risk = r[n-1]; linenu = r[n-2];
+	msg = r[3];
+	for (i = 4; i <= n - 3; i++) msg = msg ";" r[i];
+	supplier = (conf in supplier_of) ? supplier_of[conf] : "?";
+	if (status == "pass" || status == "error" || status == "warning") count[supplier, status]++;
+	else count[supplier, "other"]++;
+	if (status == "error") risks[risk]++;
+	if (status == "error" || status == "warning")
+		issues[++nb_issue] = conf " | " test " | " status " | " risk " | " linenu " | " msg;
+}
+
+END {
+	if (ARGC != 5) exit 1;
+	kind = ENVIRON["CHECK_CONFS_KIND"];
+	if (kind == "regex") kind = kind ", base " ENVIRON["CHECK_CONFS_BASE"];
+	print "cawk check_confs : confs=" ENVIRON["CHECK_CONFS_SPEC"] " (" kind ") : " (nb_detect + nb_skipped) " file(s) found, " nb_detect " tested, " nb_skipped " not tested ----";
+	for (i = 1; i <= nb_skipped; i++) print skipped[i];
+	if (nb_detect == 0) exit 0;
+	print "cawk check_confs : tests of " ENVIRON["CHECK_CONFS_TESTS"] " (standard tests, no psirt, no exception) ----";
+	PROCINFO["sorted_in"] = "@ind_str_asc";
+	for (s in confs) {
+		other = count[s, "other"] ? " other=" count[s, "other"] : "";
+		printf "cawk check_confs : %-20s %5d conf(s) %4d test(s)  pass=%d error=%d warning=%d%s ----\n", s, confs[s], tests[s], count[s, "pass"], count[s, "error"], count[s, "warning"], other;
+	}
+	if (count["?", "pass"] + count["?", "error"] + count["?", "warning"] + count["?", "other"] > 0)
+		print "cawk warning: check_confs : " (count["?", "pass"] + count["?", "error"] + count["?", "warning"] + count["?", "other"]) " result line(s) about a file that is not in the tested confs ----";
+	if (nb_issue > 0) {
+		print "# errors and warnings: conf | test | status | risk | line_nb | error_line";
+		for (i = 1; i <= nb_issue; i++) print issues[i];
+	}
+	print "cawk check_confs : error high=" risks["high"] + 0 " medium=" risks["medium"] + 0 " low=" risks["low"] + 0 " info=" risks["info"] + 0 " ----";
+	if (malformed > 0) {
+		print "cawk error: check_confs : " malformed " result line(s) without the 6 fields conf;test;error_line;line_nb;risk;status (first: " first_malformed ") ----";
+		exit 1;
+	}
+}

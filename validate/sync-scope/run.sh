@@ -80,6 +80,16 @@ setdir none
 gmake sync_run audit=$AUDIT > "$W/s5.log" 2>&1
 t "scope=none: no filter" test "$(nlinks)" = 2
 
+# same conf name in two source paths (db_sync.txt paths "a/,b/" read in that order): the last one wins, no exit 1
+mkdir "$W/a" "$W/b" && cp "$W/confs/r1" "$W/a/r1" && cp "$W/confs/r1" "$W/b/r1" || exit 2
+gmake database_sync_update audit=$AUDIT dir="$W/a/,$W/b/" regexinventory='.*' scope=none regexos='.*' regexpathexclude=none regexinventoryexclude=none > /dev/null 2>&1
+gmake sync_run audit=$AUDIT > "$W/s6.log" 2>&1
+t "same name in two paths: sync_run succeeds" test $? -eq 0
+t "same name in two paths: one link" test "$(nlinks)" = 1
+t "same name in two paths: the link points to the last path" test "$(readlink "confs/run_$AUDIT/confs.cisco-ios/r1")" = "$W/b/r1"
+t "same name in two paths: replacement reported" grep -q "cawk soft link replaced" "$W/s6.log"
+t "same name in two paths: no error logged" test ! -s "logs/run_$AUDIT/sync_cawk_conf.$AUDIT.err"
+
 : > "$SCOPE"
 gmake delete_audit audit=$AUDIT FORCE=yes > /dev/null 2>&1
 tn "delete_audit removes the default scope file" test -e "$SCOPE"

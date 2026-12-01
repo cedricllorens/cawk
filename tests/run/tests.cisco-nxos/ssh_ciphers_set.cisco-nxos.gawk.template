@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : ssh_ciphers_set.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <ssh ciphers> is set
+# @description : the ssh ciphers must be restricted to modern algorithms (nx-os 10.4 and later)
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : AC-17(1) | Access Control | Ensure monitoring and control of remote access is automated
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^ssh ciphers / {
+	print_err("ssh_ciphers_set.cisco-nxos.gawk",$0,FNR,"medium","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("ssh_ciphers_set.cisco-nxos.gawk","<ssh ciphers> is not set",0,"medium","error");
+}
+
+END {
+}

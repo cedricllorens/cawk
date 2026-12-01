@@ -1,0 +1,39 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : ssh_weakmacs_notset.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <ssh weak macs> are not set
+# @description : md5, sha1 and 64-bit umac ssh macs are deprecated, only strong macs must be configured (nx-os 10.4 and later)
+# @actions : remove the statements from the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : SC-8 | System and Communications Protection | Ensure transmission confidentiality and integrity
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^ssh macs .*(hmac-md5|hmac-sha1|umac-64)/ {
+	print_err("ssh_weakmacs_notset.cisco-nxos.gawk",$0,FNR,"medium","error");
+	pass = 0;
+}
+
+ENDFILE {
+	if ( pass ) print_err("ssh_weakmacs_notset.cisco-nxos.gawk","<ssh weak macs> are not set",0,"medium","pass");
+}
+
+END {
+}

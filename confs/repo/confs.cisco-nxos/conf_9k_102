@@ -1,0 +1,41 @@
+!Command: show running-config
+!Running configuration last done at: Mon Jan  1 00:00:00 2024
+!Time: Mon Jan  1 00:00:00 2024
+
+version 10.2(5) Bios:version 05.47
+hostname nx-dc02
+vdc nx-dc02 id 1
+  limit-resource vlan minimum 16 maximum 4094
+
+feature telnet
+feature nxapi
+feature bgp
+feature interface-vlan
+feature lacp
+feature nv overlay
+
+username admin password 5 FAKEhash  role network-admin
+username test password 0 FAKEclearpassword role network-operator
+snmp-server community public group network-operator
+snmp-server community private group network-admin
+logging server 192.0.2.10
+ssh key rsa 1024 force
+nxapi http port 80
+
+vrf context management
+  ip route 0.0.0.0/0 192.0.2.254
+
+interface mgmt0
+  vrf member management
+  ip address 192.0.2.101/24
+
+interface Ethernet1/1
+  switchport
+  switchport mode access
+  no shutdown
+
+interface Ethernet1/2
+  no shutdown
+
+line vty
+  exec-timeout 0

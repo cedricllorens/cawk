@@ -1,0 +1,41 @@
+!Command: show running-config
+!Time: Mon Jan  1 00:00:00 2024
+
+version 7.3(5)D1(1)
+license grace-period
+hostname nx-dc05
+vdc nx-dc05 id 1
+  limit-resource vlan minimum 16 maximum 4094
+  limit-resource vrf minimum 2 maximum 4096
+
+feature telnet
+feature ospf
+feature bgp
+feature interface-vlan
+feature hsrp
+feature lacp
+feature vpc
+
+username admin password 5 FAKEhash  role network-admin
+snmp-server community public group network-operator
+tacacs+ enable
+tacacs-server host 192.0.2.20 key 7 "FAKEtacacskey"
+aaa group server tacacs+ TACACS-GROUP
+  server 192.0.2.20
+logging server 192.0.2.10
+ntp server 192.0.2.1 use-vrf management
+
+vrf context management
+  ip route 0.0.0.0/0 192.0.2.254
+
+interface mgmt0
+  ip address 192.0.2.104/24
+
+interface Ethernet1/1
+  switchport
+  switchport mode access
+  no shutdown
+
+line console
+line vty
+  exec-timeout 0

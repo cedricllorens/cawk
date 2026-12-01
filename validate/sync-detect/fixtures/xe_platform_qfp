@@ -1,0 +1,5 @@
+version 16.9
+!
+platform qfp utilization monitor load 80
+!
+line vty 0 4

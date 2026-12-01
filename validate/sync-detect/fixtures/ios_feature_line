@@ -1,0 +1,10 @@
+!
+version 15.2
+hostname ios-r1
+!
+feature profile-fake
+!
+line vty 0 4
+ transport input ssh
+!
+end

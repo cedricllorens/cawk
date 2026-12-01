@@ -1,6 +1,7 @@
 audit;supplier;exception_id;approver;date;reason
 repo;6wind-linux;exc-001;name;yyyy-mm-dd;brief business context
 repo;6wind-linux;exc-002;name;yyyy-mm-dd;brief business context
+repo;arista-eos;exc-xxx;name;yyyy-mm-dd;brief business context
 repo;checkpoint-fwcli;exc-xxx;name;yyyy-mm-dd;brief business context
 repo;cisco-cedge;exc-xxx;name;yyyy-mm-dd;brief business context
 repo;cisco-ios;exc-2024-001;john doe;2024-03-15;approved firewall policy exception for production environment
@@ -9,6 +10,7 @@ repo;cisco-ios;exc-2026-001;test approver;2026-08-23;validate configurable excep
 repo;cisco-ios;exc-repo-001;test approver;2026-10-23;demo active exception, high risk (repo self-test of the exceptions kpi of the html report)
 repo;cisco-ios;exc-repo-002;test approver;2026-10-23;demo active exception, medium risk (repo self-test of the exceptions kpi of the html report)
 repo;cisco-ios;exc-repo-003;test approver;2026-10-23;demo active exception, info risk (repo self-test of the exceptions kpi of the html report)
+repo;cisco-nxos;exc-xxx;name;yyyy-mm-dd;brief business context
 repo;cisco-sdnios;exc-xxx;name;yyyy-mm-dd;brief business context
 repo;cisco-viptela;exc-xxx;name;yyyy-mm-dd;brief business context
 repo;cisco-xe;exc-xxx;name;yyyy-mm-dd;brief business context
@@ -24,6 +26,7 @@ repo;packetfilter-fwcli;exc-xxx;name;yyyy-mm-dd;brief business context
 repo;paloalto-panos;exc-xxx;name;yyyy-mm-dd;brief business context
 run;6wind-linux;exc-001;name;yyyy-mm-dd;brief business context
 run;6wind-linux;exc-002;name;yyyy-mm-dd;brief business context
+run;arista-eos;exc-xxx;name;yyyy-mm-dd;brief business context
 run;checkpoint-fwcli;exc-xxx;name;yyyy-mm-dd;brief business context
 run;cisco-cedge;exc-xxx;name;yyyy-mm-dd;brief business context
 run;cisco-ios;exc-2024-001;john doe;2024-03-15;approved firewall policy exception for production environment
@@ -32,6 +35,7 @@ run;cisco-ios;exc-2026-001;test approver;2026-08-23;validate configurable except
 run;cisco-ios;exc-repo-001;test approver;2026-10-23;demo active exception, high risk (repo self-test of the exceptions kpi of the html report)
 run;cisco-ios;exc-repo-002;test approver;2026-10-23;demo active exception, medium risk (repo self-test of the exceptions kpi of the html report)
 run;cisco-ios;exc-repo-003;test approver;2026-10-23;demo active exception, info risk (repo self-test of the exceptions kpi of the html report)
+run;cisco-nxos;exc-xxx;name;yyyy-mm-dd;brief business context
 run;cisco-sdnios;exc-xxx;name;yyyy-mm-dd;brief business context
 run;cisco-viptela;exc-xxx;name;yyyy-mm-dd;brief business context
 run;cisco-xe;exc-xxx;name;yyyy-mm-dd;brief business context

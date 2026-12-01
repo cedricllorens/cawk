@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : censoring of the confs, logs and reports (censor_*, clean_censor_*, censor_check)
+# (see CLAUDE.md, Build System Architecture)
+
 
 # censoring of the configurations : confs/<context>/confs.<supplier> is copied, censored by
 # common/censor.gawk, into confs/<context>/confs.<supplier>.censored
@@ -12,7 +15,7 @@
 #
 # other usages of the same censor :
 #   censor_file in=<file> out=<file>   one file censored into one file (CENSOR_OUT_FILE of common/censor.gawk)
-#   censor_stdout in=<file>            one file censored to the standard output (preview, pipe)
+#   censor_stdout in=<file|dir>        one file or the files of a directory censored to the standard output (preview, pipe)
 #   censor_check in=<file|dir>         nothing is censored, the target fails when a secret the regexes
 #                                      know is still there (CENSOR_MODE=check, the guard before sharing)
 #   censor_logs_*                      logs/<context> copied, censored, into logs/<context>.censored
@@ -42,7 +45,7 @@ define cawk_censor_confs
 		fi; \
 		$(RM) -r "$$dst"; \
 		mkdir -p "$$dst"; \
-		CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_OUT_DIR="$$dst" find "$$src" -maxdepth 1 \( -type f -o -type l \) -exec $(TESTS_COMMON_PATH)/censor.gawk {} + \
+		CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_OUT_DIR="$$dst" find "$$src" -maxdepth 1 $(FIND_CONF_SELECT) -exec $(TESTS_COMMON_PATH)/censor.gawk {} + \
 			|| { $(ECHO) "cawk error: censor failed on $$src ----"; exit 1; }; \
 		$(ECHO) "cawk censor $$src -> $$dst ($$(find "$$dst" -maxdepth 1 -type f | wc -l) configurations, CENSOR_LEVEL=$(strip $(CENSOR_LEVEL))) ----"; \
 	done
@@ -57,7 +60,7 @@ define cawk_censor_dir
 	fi
 	$(RM) -f -r "$(1).censored"
 	mkdir -p "$(1).censored"
-	CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_OUT_DIR="$(1).censored" find "$(1)" -maxdepth 1 \( -type f -o -type l \) -exec $(TESTS_COMMON_PATH)/censor.gawk {} + \
+	CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_OUT_DIR="$(1).censored" find "$(1)" -maxdepth 1 $(FIND_CONF_SELECT) -exec $(TESTS_COMMON_PATH)/censor.gawk {} + \
 		|| { $(ECHO) "cawk error: censor failed on $(1) ----"; exit 1; }
 	$(ECHO) "cawk censor $(1) -> $(1).censored ($$(find "$(1).censored" -maxdepth 1 -type f | wc -l) files, CENSOR_LEVEL=$(strip $(CENSOR_LEVEL))) ----"
 endef
@@ -117,18 +120,40 @@ censor_file: check_censor_core check_supplier tests_target_common $(DATABASE_PAT
 		|| { $(ECHO) "cawk error: censor failed on $(strip $(in)) ----"; exit 1; }
 	$(ECHO) "cawk censor $(strip $(in)) -> $(strip $(out)) (CENSOR_LEVEL=$(strip $(CENSOR_LEVEL))) ----"
 
-# censor_stdout in=<file> : one file censored to the standard output (preview, pipe)
+# censor_stdout in=<file|dir> : one file, or every file of the first level of a directory (sorted, symbolic
+# links included, like censor_check), censored to the standard output (preview, pipe) ; for a directory one
+# line "cawk censor_stdout <file> ----" goes to the standard error before each file, the standard output
+# stays censored content only
 censor_stdout: check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 	@if [ -z "$(strip $(in))" ]; then \
-		$(ECHO) "cawk error: censor_stdout needs in=PATH_FILE (usage: $(GMAKE) censor_stdout in=confs/run/confs.cisco-ios/r1.cfg) ----"; \
+		$(ECHO) "cawk error: censor_stdout needs in=PATH_FILE_OR_DIR (usage: $(GMAKE) censor_stdout in=confs/run/confs.cisco-ios/r1.cfg or in=confs/run/confs.cisco-ios) ----"; \
 		exit 1; \
 	fi
-	@if [ ! -f "$(strip $(in))" ]; then \
-		$(ECHO) "cawk error: $(strip $(in)) file does not exist ----"; \
+	@if [ ! -e "$(strip $(in))" ]; then \
+		$(ECHO) "cawk error: $(strip $(in)) does not exist ----"; \
 		exit 1; \
 	fi
-	CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_OUT_FILE=/dev/stdout $(TESTS_COMMON_PATH)/censor.gawk "$(strip $(in))" \
-		|| { $(ECHO) "cawk error: censor failed on $(strip $(in)) ----"; exit 1; }
+	@if [ ! -f "$(strip $(in))" ] && [ ! -d "$(strip $(in))" ]; then \
+		$(ECHO) "cawk error: $(strip $(in)) is neither a file nor a directory ----"; \
+		exit 1; \
+	fi
+	@bad=$$(find "$(patsubst %/,%,$(strip $(in)))/" -maxdepth 1 $(FIND_CONF_SELECT) ! -readable -print 2>/dev/null | head -n 1); \
+	if [ -d "$(strip $(in))" ] && [ -n "$$bad" ]; then \
+		$(ECHO) "cawk error: censor_stdout cannot read $$bad (dangling link or permission) ----"; \
+		exit 1; \
+	fi
+	@if [ -d "$(strip $(in))" ]; then \
+		if [ -z "$$(find "$(patsubst %/,%,$(strip $(in)))/" -maxdepth 1 $(FIND_CONF_SELECT) -print | head -n 1)" ]; then \
+			$(ECHO) "cawk error: $(strip $(in)) holds no file ----"; \
+			exit 1; \
+		fi; \
+		find "$(patsubst %/,%,$(strip $(in)))/" -maxdepth 1 $(FIND_CONF_SELECT) -print0 | LC_ALL=C sort -z \
+			| CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_OUT_FILE=/dev/stdout CENSOR_HEADER=yes xargs -0 $(TESTS_COMMON_PATH)/censor.gawk \
+			|| { $(ECHO) "cawk error: censor failed on $(strip $(in)) ----"; exit 1; }; \
+	else \
+		CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_OUT_FILE=/dev/stdout $(TESTS_COMMON_PATH)/censor.gawk "$(strip $(in))" \
+			|| { $(ECHO) "cawk error: censor failed on $(strip $(in)) ----"; exit 1; }; \
+	fi
 
 # censor_check in=<file|dir> : exit 1 when a file (or one file of the directory) still holds a text the
 # regexes would censor at the level CENSOR_LEVEL : the guard run before sharing a file or a censored directory
@@ -141,13 +166,13 @@ censor_check: check_censor_core check_supplier tests_target_common $(DATABASE_PA
 		$(ECHO) "cawk error: $(strip $(in)) does not exist ----"; \
 		exit 1; \
 	fi
-	@bad=$$(find "$(strip $(in))" -maxdepth 1 \( -type f -o -type l \) ! -readable -print 2>/dev/null | head -n 1); \
+	@bad=$$(find "$(strip $(in))" -maxdepth 1 $(FIND_CONF_SELECT) ! -readable -print 2>/dev/null | head -n 1); \
 	if [ -n "$$bad" ]; then \
 		$(ECHO) "cawk error: censor_check cannot read $$bad (dangling link or permission) ----"; \
 		exit 1; \
 	fi
 	@if [ -d "$(strip $(in))" ]; then \
-		CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_MODE=check find "$(strip $(in))" -maxdepth 1 \( -type f -o -type l \) -exec $(TESTS_COMMON_PATH)/censor.gawk {} + \
+		CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_MODE=check find "$(strip $(in))" -maxdepth 1 $(FIND_CONF_SELECT) -exec $(TESTS_COMMON_PATH)/censor.gawk {} + \
 			|| { $(ECHO) "cawk error: censor_check found a secret in $(strip $(in)) ----"; exit 1; }; \
 	else \
 		CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_MODE=check $(TESTS_COMMON_PATH)/censor.gawk "$(strip $(in))" \

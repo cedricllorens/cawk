@@ -13,7 +13,9 @@
 #   keep   : the line stays intact at both levels
 # the output modes of common/censor.gawk are checked too : CENSOR_OUT_FILE (one file into one file, the same
 # result as CENSOR_OUT_DIR, exactly one input file, the output file must differ from the input file), the
-# standard output, and CENSOR_MODE=check (the raw conf fails, the censored one passes, at both levels)
+# standard output, gmake censor_stdout in=<file|dir> (a file, the sorted files and links of a directory with one
+# header per file on the standard error, an empty directory and a missing path rejected), and CENSOR_MODE=check
+# (the raw conf fails, the censored one passes, at both levels)
 #
 # usage : validate/censor/run.sh          (needs the compiled common/censor.gawk : gmake tests_target_common)
 # ------------------------------------------------------------
@@ -62,6 +64,38 @@ CENSOR_LEVEL=external CENSOR_OUT_DIR="$work/out_multi" common/censor.gawk "$work
 cmp -s "$work/out_multi/conf" "$work/out_external/conf" || { echo "NOK CENSOR_OUT_DIR multi: conf differs from the one-file result ----"; fail=1; }
 if grep -q '^hostname CENSORED$' "$work/out_multi/conf2" && grep -q '^snmp-server community CENSORED$' "$work/out_multi/conf2"; then :; else
 	echo "NOK CENSOR_OUT_DIR multi: conf2 not censored as expected ----"; fail=1
+fi
+
+# gmake censor_stdout in=<file|dir> : a file gives the CENSOR_OUT_FILE result with nothing on the standard error ;
+# a directory gives its first-level files and links in LC_ALL=C order on the standard output (a subdirectory is skipped),
+# one header per file on the standard error ; an empty directory and a missing path fail with a cawk error
+mkdir -p "$work/dir/sub"
+cp "$work/conf" "$work/dir/conf"
+cp "$work/conf2" "$work/dir/conf2"
+ln -s conf "$work/dir/link_conf"
+printf 'snmp-server community hidden RO\n' > "$work/dir/sub/conf3"
+CENSOR_LEVEL=internal CENSOR_OUT_FILE="$work/conf2.internal" common/censor.gawk "$work/conf2" || { echo "cawk error: censor.gawk conf2 failed ----"; exit 1; }
+cat "$work/out_internal/conf" "$work/conf2.internal" "$work/out_internal/conf" > "$work/dir.expected"
+printf 'cawk censor_stdout %s ----\n' "$work/dir/conf" "$work/dir/conf2" "$work/dir/link_conf" > "$work/dir.expected.err"
+if gmake censor_stdout CENSOR_LEVEL=internal in="$work/conf" > "$work/stdout_file.out" 2> "$work/stdout_file.err"; then
+	cmp -s "$work/stdout_file.out" "$work/out_internal/conf" || { echo "NOK censor_stdout file: differs from the CENSOR_OUT_FILE result ----"; fail=1; }
+	[ -s "$work/stdout_file.err" ] && { echo "NOK censor_stdout file: no header expected on the standard error ----"; fail=1; }
+else
+	echo "NOK censor_stdout file: failed ----"; fail=1
+fi
+if gmake censor_stdout CENSOR_LEVEL=internal in="$work/dir/" > "$work/stdout_dir.out" 2> "$work/stdout_dir.err"; then
+	cmp -s "$work/stdout_dir.out" "$work/dir.expected" || { echo "NOK censor_stdout dir: standard output differs from the sorted censored files ----"; fail=1; }
+	cmp -s "$work/stdout_dir.err" "$work/dir.expected.err" || { echo "NOK censor_stdout dir: one header per file expected on the standard error ----"; fail=1; }
+else
+	echo "NOK censor_stdout dir: failed ----"; fail=1
+fi
+mkdir -p "$work/empty"
+gmake censor_stdout in="$work/empty" > "$work/stdout_empty.out" 2>&1 && { echo "NOK censor_stdout empty dir: must fail ----"; fail=1; }
+grep -q '^cawk error: .* holds no file ----$' "$work/stdout_empty.out" || { echo "NOK censor_stdout empty dir: cawk error expected ----"; fail=1; }
+gmake censor_stdout in="$work/missing" > "$work/stdout_missing.out" 2>&1 && { echo "NOK censor_stdout missing path: must fail ----"; fail=1; }
+grep -q '^cawk error: .* does not exist ----$' "$work/stdout_missing.out" || { echo "NOK censor_stdout missing path: cawk error expected ----"; fail=1; }
+if CENSOR_HEADER=yes CENSOR_OUT_FILE="$work/out_header.conf" common/censor.gawk "$work/conf" 2>/dev/null; then
+	echo "NOK CENSOR_HEADER: needs CENSOR_OUT_FILE=/dev/stdout ----"; fail=1
 fi
 
 # CENSOR_MODE=check : the raw conf holds secrets (exit 1), the censored one is clean (exit 0), at both levels

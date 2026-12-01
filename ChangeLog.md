@@ -6,6 +6,154 @@
 > Please refer to the LICENSE file for further information
 > **cawk is Copyright (C) 2024-2026 by Cedric Llorens**
 
+## [v5.2.0] - December 2026
+
+### Summary
+
+- Two data center suppliers: `arista-eos` (21 tests) and `cisco-nxos` (26 tests), with psirt templates and reference confs; 18 suppliers grouped in three domains (data centers, operator / ISP, security)
+- `check_confs confs=`: every standard test on confs taken anywhere (file, directory or regex), supplier detected like the sync, report on the screen or csv with `out=`
+- `check_test`, `check_test_repo`, `check_test_run`: one test run on every conf of one supplier
+- `detect_conf in=`: supplier detected for one conf and its evidence; stronger sync detection (two regexes, CRLF confs, `set` and XML formats, same conf name in two paths)
+- Parallel audits: `db` lock, atomic rebuild of the central databases, run markers refusing a second assessment, a delete or a clean of an audit in progress, `tmp/` cleaned per context
+- `SECRETSCAN=yes` by default: the final csv reports are censored; `censor_stdout in=<dir>`
+- `gmake system` and the silent `check_system` prerequisite of `check_repo` / `check_run`
+- `check`, `check_parallel` and `check_track` no longer need `FORCE=yes`; `check_parallel` added to the CI
+- Help reorganized (framed sections, `cleanup` and `locks` sections, `HELP_WIDTH`)
+- New `validate/` suites (`sync-detect`, `check_confs`, `check_test`, `secretscan`, `lock`, `audits-10`...) each with a `README.md`
+- New docs: index `docs/README.md`, test writing tutorial, glossary, troubleshooting, development platforms
+
+### Makefile
+
+- Add the pinning of the versioned make targets to `check` (`cawk error:` when `database/db_nist800-53.txt` differs from `common/database/`, `touch` of the NIST copy and of `database/censor/censor_regex.m4`) in `Makefile.support.check.mk`
+- Add `check_confs confs=PATH_FILE_OR_DIR_OR_REGEX [supplier=] [tests=run|audit=] [out=]` (every standard test on confs taken anywhere, `confs=` mandatory) and `check_confs_args` in `Makefile.support.tests.mk`, `confs` and `tests` in `CMDLINE_PARAMS` and `cawk_squote` in `Makefile.support.vars.mk`, the `help checks`, `help tests` and `help vars` lines in `Makefile.support.help.mk`
+- Add the `confs=` and `tests=` completion in `support/cawk-completion.bash`
+- Add the help layout (section framed by `=` rules, `-- title` subsections, `#     - ` continuation lines, every line at most `HELP_WIDTH` wide) with the macros `cawk_help_title`, `cawk_help_sub`, `cawk_help_end` in `Makefile.support.help.mk` and `Makefile.support.lock.mk`
+- Add the help section `cleanup` (clean, archive, logs, backups, `.orig`, moved from `main`) and `HELP_WIDTH` in `Makefile.support.vars.mk` and `Makefile.support.help.mk`
+- Fix the help groupings: `catalog_build` and `exceptions_build` moved from `database` to `catalog` and `exceptions`, `DATA_SET=no` moved to `checks`, `check_track*`, `check_database` and `FORCE=yes` of `delete_audit` added, in `Makefile.support.help.mk`
+- Add the help line width and section title checks to `validate/messages/run.sh`
+- Fix the `HYPERCUBE_REDUNDANCY` default (`no`) in `help_vars` of `Makefile.support.help.mk` and in `docs/CAWK_OPTIONS.md`
+- Fix `check_supplier` numeric validation (`MAKE_FILES_PER_TARGET`, `MAKE_FILES_PER_TARGET_PSIRT`, `MAKE_FILES_PER_TARGET_MAX`, `CAWK_LOCK_POLL`, `CAWK_LOCK_TIMEOUT`) and yes/no validation (`VERBOSE`, `COLLECT`, `ALL_ARCHIVE`, `CAWK_LOCK_WAIT`) in `Makefile.support.supplier.mk`
+- Fix `support/cawk-completion.bash` ignoring the `export` options (`HYPERCUBE_INCONSISTENCY`, `HYPERCUBE_REDUNDANCY`)
+- Add `SHELL` (internal, `check_track`) to `help_vars` in `Makefile.support.help.mk`
+- Add a `cawk warning:` in `check_archive_guard` (first step of `check` and `check_parallel`) when named audits exist, `check` only validating a package version without configured audits, in `Makefile.support.check.mk`
+- Remove the FORCE=yes requirement of `check`, `check_parallel` and `check_track` in `Makefile.support.check.mk`, `Makefile.support.check.track.mk` and `Makefile.support.help.mk`
+- Add `detect_conf in=FILE` (supplier detected for one conf and its evidence) in `Makefile.support.sync.mk` and `Makefile.support.help.mk`
+- Add the three domains (data centers, operator / ISP, security) to the `SUPPLIER_SCOPE` line of `help_vars` in `Makefile.support.help.mk`
+- Add a per-suite progress line `cawk validate <suite> done (n/total) ----` to `check_validate` in `Makefile.support.check.mk`
+- Add a `# role :` header to every `support/Makefile.support*.mk`
+- Add `audit=` (only tests/run_<audit>) and the print of the truncated supplier names to `tests_check_nok` and `check_tests_audit` (run by `check_integrity` of an audit, no exit 1) in `Makefile.support.tests.mk` and `Makefile.support.deprecated.mk`
+- Add `check_test audit=AUDIT_NAME supplier=SUPPLIER test=TEST.gawk` (audit= mandatory, no default run context: compiles the test when missing, then runs it on every conf of `confs/run_AUDIT_NAME/confs.SUPPLIER` with `find -type f -o -type l -exec ... {} +`) in `Makefile.support.tests.mk`, `test` in `CMDLINE_PARAMS` of `Makefile.support.vars.mk`, the `help tests` line in `Makefile.support.help.mk`, `test=` completion in `support/cawk-completion.bash`, a `test=` rejected when its name does not end with `.SUPPLIER.gawk`, `validate/check_test_target` and `validate/completion`; documented in `CLAUDE.md`, `docs/CAWK_WRITING_TESTS.md` and `docs/CAWK_TROUBLESHOOTING.md`
+- Fix `check_test` ignoring the exit status of the test (now `cawk error:` and exit 1) in `Makefile.support.tests.mk` and `validate/check_test_target`
+- Add a `cawk warning:` to `check_test` when the conf directory is empty (nothing run, no compile, exit 0) in `Makefile.support.tests.mk`, `Makefile.support.help.mk` and `validate/check_test_target`
+- Add `check_test_repo` and `check_test_run` (only `supplier=` and `test=`, the context set by the target, one canned recipe `cawk_check_test_body` shared with `check_test`) in `Makefile.support.tests.mk`, the `help tests` lines in `Makefile.support.help.mk`, `test=` completion of the context (`tests/run` for `check_test_run`, compilable sources included) in `support/cawk-completion.bash`, `validate/check_test_target` and `validate/completion`; documented in `CLAUDE.md`, `README.md`, `docs/CAWK_WRITING_TESTS.md` and `docs/CAWK_TROUBLESHOOTING.md`
+- Add `check_deprecated_names` (test files named `*.<supplier prefix>.gawk*`, printed only, no exit 1, run by `check_integrity`) and `SUPPLIER_PREFIXES` in `Makefile.support.deprecated.mk` and `Makefile.support.vars.mk`
+- Fix `FIND_CONF_SELECT` selecting files and symbolic links only (`-type f -o -type l`) in `Makefile.support.vars.mk` and every conf search of `Makefile.support*.mk` and `audit_status.sh`
+- Fix `check` touching the targets of the symbolic links of `confs` (`find -L`) in `Makefile.support.check.mk`
+- Add `clean_orig` before `git add` in `gitcommit` and a `.orig` refusal in `gitpush` and `gitpushbranch` in `Makefile.support.git.mk`
+- Add `SECRETSCAN=yes` by default (the final csv reports are censored, `SECRETSCAN=no` leaves them as they are) in `Makefile.support.vars.mk`, `Makefile.support.help.mk`, `docs/CAWK_OPTIONS.md` and `README.md`
+- Add the consistency check (same number of lines, 6 columns) of the censored csv before the originals are removed in `Makefile.support.mk`
+- Fix the double steal of a stale db lock (a slow stealer removing the live lock of another) with a `<lock>.steal` mutex and a second read of the pid in `cawk_lock_steal` in `Makefile.support.lock.mk`
+- Fix the timing of `validate/lock/run.sh` (holders released by a file, events polled instead of fixed sleeps)
+- Fix the csv censorship of `SECRETSCAN=yes` (a line with fewer than 6 columns rejected, `;` CR LF removed from the censored `error_line`, 6 columns self-check) in `common/censor.gawk.template`
+- Fix `tmp/check_start.<context>` left after `check` (removed by `cawk_check_recap` once read) in `Makefile.support.mk`
+- Fix `check_validate` running every suite without `FORCE`, `MAKEFLAGS`, `MFLAGS` and `MAKELEVEL` in `Makefile.support.check.mk`
+- Add `support/Makefile.support.lock.mk` (included by `Makefile` right after `cmdline.mk`): the `db` lock critical sections (`cawk_lock_acquire` / `cawk_lock_release` / `cawk_lock_guard`, POSIX `set -C` noclobber, wait by default, a dead-pid lock stolen at once, `CAWK_LOCK_HELD` exported so sub-makes do not re-acquire) serializing only the writes of the central databases (`database/db_*.txt` and the generated `db_info.txt`, `db_exception.txt`, `db_nist_mappings.json`) in `database_sync_*`, `database_postaudit_*`, `database_email_*`, `database_collect_*`, `delete_audit`, `catalog_build*`, `exceptions_build`; new variables `CAWK_LOCK_DIR` (`$(CURDIR)/.cawk-lock`, gitignored), `CAWK_LOCK_WAIT` (yes), `CAWK_LOCK_TIMEOUT` (3600, 0 = never exit 1), `CAWK_LOCK_POLL` (5) and `CAWK_CONTEXT` in `vars.mk`, a `locks` section of `gmake help` (`help_locks`), a `cawk locks :` line in the recap of `check_repo` / `check_run` and `clean_tmp_audit` deleting only the files of one audit
+- Parallel audits (Niveau 2): every shared file is namespaced per context or per pid (tag) — the pattern rules write `$@.new.$$$$` / `.tmp.$$$$` / `.swap.$$$$` / `.m4out.$$$$` and `mv -f` onto `$@`, never `rm -f $@`; the phase errors are staged per context (`logs/phase_err_<context>`); the backup tars are pid-tagged; the all-audits clean targets are guarded (`cawk_lock_guard`) while another run holds a lock
+- Deprecate `CATALOG_BUILD` (a `cawk warning:` in `check_supplier`, no longer a prerequisite of `check_repo` / `check_run`): the catalog is rebuilt manually with `catalog_build` / `catalog_build_repo` / `catalog_build_run` / `catalog_build_audit`, under the db lock
+- Add the suites `validate/lock` (unit tests of the lock macros), `validate/parallel-audits` (4 audits in parallel give the same csv as the sequential baseline with a forced rebuild window, `PARALLEL_AUDITS=yes` to run) and `validate/stress-50-audits` (50 audits in parallel, 50/50 exit 0, `STRESS=yes` to run); extend `gitcheck_orthogonality` (lock include, `.cawk-lock/` gitignored, lock usage of the shared-state .mk files, no `rm -f $@` via `support/gitcheck_rm_target.awk`)
+- Fix `catalog_build*` and `exceptions_build*` rebuilding `db_info.txt` and `db_exception.txt` in place (a concurrent assessment read an empty or partial file): one lock section building a temporary file renamed over the real one (`cawk_db_refresh`, `catalog_fill_*`, `exceptions_fill_*`) in `Makefile.support.catalog.mk`, `Makefile.support.exceptions.mk` and `Makefile.support.lock.mk`
+- Fix `check_repo`, `check_run` and `sync_run` wiping the whole `tmp/` of the audits in progress: `clean_tmp_repo`, `clean_tmp_run` and `clean_tmp_audit` remove only the files of their context, by anchored prefix, in `Makefile.support.clean.mk`
+- Fix the logo file `tmp/logo_html.<tag>.b64` never removed by `clean_tmp_audit` and the `tmp/` files of a deleted audit left by `delete_audit` in `Makefile.support.clean.mk` and `Makefile.support.audit.mk`
+- Fix the race of the steal of a dead-pid lock (two waiters could both own the lock) with `cawk_lock_steal` in `Makefile.support.lock.mk`
+- Fix `cawk_lock_guard` firing on a transient db lock and ignoring an audit in progress: run markers `.cawk-lock/run.<context>` (`cawk_run_begin`, `cawk_run_end`, `cawk_run_guard`, `check_begin_repo`, `check_begin_run`, `CAWK_RUN_OWNER`) in `Makefile.support.lock.mk`, `Makefile.support.vars.mk` and `Makefile.support.check.scope.mk`
+- Add the refusal of a second `check_run` of an audit being assessed, of `delete_audit` and of `clean_report_run`, `clean_logs_run`, `clean_archive_run` on it in `Makefile.support.audit.mk` and `Makefile.support.clean.mk`
+- Add the reserved audit names `repo` and `run` (tags of the contexts) to `check_supplier` and `create_audit` in `Makefile.support.supplier.mk` and `Makefile.support.audit.mk`
+- Fix the default of `CAWK_LOCK_POLL` from 5 to 1 in `Makefile.support.vars.mk`, `Makefile.support.help.mk` and `docs/CAWK_OPTIONS.md`
+- Remove the lock around the plain `echo ... done` recipe lines of `Makefile.support.database.mk`, `Makefile.support.collect.mk` and `Makefile.support.audit.mk`
+- Fix `check_validate` passing `CAWK_RUN_OWNER` and `CAWK_LOCK_HELD` to the suites in `Makefile.support.check.mk`
+- Add a `quiet` mode to `system/cawk_check_system` (no output except a `cawk error:` line on NOK, always exit 0), the `check_system` target in `Makefile.support.supplier.mk` and `check_system` as a prerequisite of `check_repo` and `check_run` in `Makefile.support.check.scope.mk`; a NOK now prints a `cawk error:` line in the full report of `gmake system` too
+- Add `in=<dir>` to `censor_stdout` (first-level files and symbolic links, `LC_ALL=C` order, one header per file on the standard error, empty directory rejected) in `Makefile.support.censor.mk`, `Makefile.support.help.mk` and `CENSOR_HEADER` with several input files on `/dev/stdout` in `common/censor.gawk.template`
+
+### Tests
+
+- Add the `detect_list` mode (one supplier per file of a list, same `check_config_type` as the sync) in `common/sync_cawk_conf.gawk.template`
+- Add `common/check_confs_report.gawk.template` (report of `check_confs`)
+- Add `validate/check_confs` and the `confs=` / `tests=` cases of `validate/completion`
+- Add the default consistency check (vars.mk, `help vars`, `docs/CAWK_OPTIONS.md`) to `validate/vars`, the `export` option completion to `validate/completion` and the numeric and yes/no option errors to `validate/messages`
+- Add `validate/audits-10` (10 audits in parallel: width, depth and thickness, `AUDITS_10=yes` to run, about 6 minutes)
+- Add the same conf name in two source paths case to `validate/sync-scope`
+- Add to `validate/lock` the run markers, the guard, 20 concurrent critical sections from a stale lock and the atomic `cawk_db_refresh` read by a loop
+
+### Database
+
+- Add `CAWK_DB_OUT` (output file of the catalog scripts, default `database/db_info.txt` and `database/db_exception.txt`) to `common/catalog_build_db.gawk.template` and `common/catalog_build_exceptions_db.gawk.template`
+
+### Supplier
+
+- Add the confirmation of the weak signatures of `huawei-vrp` (`sysname` and `#`), `juniper-junos` (`system {` and a top level block) and `packetfilter-fwcli` (two `pass`/`block` rules), decided after the loop, a conf found for several suppliers is unknown, in `common/sync_cawk_conf.gawk.template`
+- Fix the supplier detection of a windows CRLF conf (the `\r` is removed before the regexes ending with `$`) and the search of the sources of the sync (files and symbolic links) in `common/sync_cawk_conf.gawk.template`
+- Add the evidence of the detection and the diagnostic mode `detect_conf` in `common/sync_cawk_conf.gawk.template`
+- Fix the sync failing on two confs of the same name in different paths (the existing soft link is replaced, the last one wins, a failed link gives a `cawk error:` without exit 1) in `common/sync_cawk_conf.gawk.template`
+- Fix the `cisco-xr` header regex (`IOS XR Config(uration)?`) and add the confirmation of `nokia-sros` without banner (`configure` and a first level block) in `common/sync_cawk_conf.gawk.template`
+- Add the `sdwan` marker to the `cisco-cedge` reference confs and the xe, cedge, xr and nokia confs to `validate/sync-detect/expected.txt` in `confs/repo/confs.cisco-cedge`
+- Fix the `cisco-xe` markers (`platform qfp|console|hardware` instead of any `platform`, `diagnostic bootup level` no longer decides, a classic IOS 6500/7600 stays `cisco-ios`) in `common/sync_cawk_conf.gawk.template`
+- Fix the B regex of `huawei-vrp` (`user-interface`, `interface Vlanif` or `return` instead of `#`, an H3C conf is no longer huawei) in `common/sync_cawk_conf.gawk.template`
+- Add the `set` format of `juniper-junos` and `paloalto-panos` and the XML of `paloalto-panos` to the detection in `common/sync_cawk_conf.gawk.template`
+- Fix the anchoring of `iptables-fwcli` (a commented `iptables -A INPUT` is ignored) and `ekinops-oneos` (`bind <x> acl <y>`) in `common/sync_cawk_conf.gawk.template`
+- Fix the detection of `cisco-xe` (`boot system flash:|bootflash:packages.conf`), `iptables-fwcli` (iptables-save `-A INPUT`), `checkpoint-fwcli` (`mgmt_cli add access-rule`) and `6wind-linux` (blocks nested under `vrf main`) in `common/sync_cawk_conf.gawk.template`
+- Add the supplier `arista-eos` (data centers): detection, 21 tests, psirt templates, exceptions file and 4 reference confs in `tests/repo/tests.arista-eos`, `tests/repo/tests.arista-eos.psirt`, `confs/repo/confs.arista-eos`
+- Add the supplier `cisco-nxos` (data centers): detection, 26 tests, psirt templates, exceptions file and 6 reference confs (7.x, 9.3, 10.2, 10.4, 10.6) in `tests/repo/tests.cisco-nxos`, `tests/repo/tests.cisco-nxos.psirt`, `confs/repo/confs.cisco-nxos`
+- Add the detection of `arista-eos` and `cisco-nxos` by two regexes (A identity and B structure, both found, a conf true for both is unknown) decided before the cisco family (an EOS `platform` line is not a cisco-xe marker, an NX-OS conf holds `line vty`) in `common/sync_cawk_conf.gawk.template`
+- Add `arista-eos` and `cisco-nxos` to `SUPPLIER_SCOPE` in `support/Makefile.support.vars.mk`
+
+### Tests
+
+- Add the named-audit warning case of `check` to `validate/archive-guard`
+- Add `ssh_weakkex_notset` and `ssh_weakmacs_notset` (nx-os 10.4 and later, `ssh kexalgos` and `ssh macs`) in `tests/repo/tests.cisco-nxos` and their `error` cases in `confs/repo/confs.cisco-nxos/conf_insecure`
+- Add 13 `*_notset` tests (error only when the insecure statement is present) in `tests/repo/tests.cisco-nxos`: `global_vstack_notset`, `global_http_notset`, `global_bootp_notset`, `aaa_userpassword5_notset`, `ssh_weakciphers_notset`, `snmp_v3noauthnopriv_notset`, `int_ipredirects_notset`, `int_ipv6redirects_notset`, `int_directedbroadcast_notset`, `int_ipunreachables_notset`, `int_proxyarp_notset`, `int_cdpenable_notset`, `linevty_transporttelnet_notset`
+- Add 14 `*_notset` tests (error only when the insecure statement is present) in `tests/repo/tests.arista-eos`: `global_cdp_notset`, `aaa_usersecretweak_notset`, `snmp_v3noauthnopriv_notset`, `int_cdpenable_notset`, `int_ipredirects_notset`, `int_ipv6redirects_notset`, `int_directedbroadcast_notset`, `int_ipunreachables_notset`, `int_proxyarp_notset`, `int_accessvlan1_notset`, `int_trunknativevlan1_notset`, `mgmt_sshweakmac_notset`, `mgmt_sshweakkex_notset`, `mgmt_consoleidletimeout0_notset`
+- Add the `conf_insecure` demo confs in `confs/repo/confs.cisco-nxos` and `confs/repo/confs.arista-eos` and their lines in `validate/sync-detect/expected.txt`
+- Add `validate/sync-detect` (supplier detection of the sync, `expected.txt`, 21 fixtures `fixtures/` with `fixtures.txt` for the ios/xe collisions, the one-regex-only cases, the CRLF confs and the boot, iptables-save, mgmt_cli and 6wind forms, `README.md`)
+- Add the CRLF fixtures of `validate/sync-detect/fixtures` (`*_crlf -text`) to `.gitattributes`
+- Add 6 EOS and NX-OS secret lines to `validate/censor/cases.tsv`
+- Add a `README.md` to every directory of `validate/` and `validate/README.md` (index and rules of a suite)
+- Fix the messages of `check_test.gawk.template` starting with `cawk error:` (was `cawk test error:`), searched by `tests_check_nok`
+- Add to `check_test.gawk.template` the controls of the gawk shebang, the common.gawk include, the unsubstituted `%SED_*%` placeholders, the `@nist800-53_ref` format (3 fields separated by `|`, valid control id) and of the print_err risk_level against `@risk_level`
+- Add `validate/check_test` (one valid test and one mutation per rule of `check_test.gawk`)
+- Add the truncated supplier name and audit tests cases to `validate/integrity` and `tests_check_nok audit=` to `validate/messages`
+- Add the symbolic link case to `validate/recap` and the `FIND_CONF_SELECT` checks to `validate/vars`
+- Fix `tmp/cawk_targets.cache` left by `validate/completion` (removed at the end of the suite)
+- Add `validate/secretscan` (csv format kept by `SECRETSCAN=yes` at both `CENSOR_LEVEL`)
+- Add the `censor_stdout in=<file|dir>` cases (file, sorted directory with a link and a subdirectory, headers on the standard error, empty directory, missing path) and `CENSOR_HEADER` to `validate/censor`
+
+### Docs
+
+- Add the cawk logo header to every `docs/*.md`
+- Add the development platforms (TRIGKEY Mini PC 2023-2026, GMKtec Mini PC 2026-?) in `docs/CAWK_DEV_PLATFORM.md` and its line in `docs/README.md`
+- Add `check_confs` in `README.md`, `CLAUDE.md`, `validate/README.md` and its errors in `docs/CAWK_TROUBLESHOOTING.md`
+- Add the `cleanup` and `locks` help sections to the section lists of `README.md`, `CLAUDE.md` and `docs/README.md`
+- Add the golden rule "what GitHub receives must run `gmake check`, `gmake check_parallel` and every suite of `validate/`" in `docs/CAWK_CODE_RULES.md`
+- Add the `*_notset` vs `*_set` golden rule (a `notset` test errors only on an explicit insecure statement, `set` only for global obligations) to `docs/CAWK_CODE_RULES.md` and `docs/CAWK_WRITING_TESTS.md`
+- Add the rule "never run `gmake check` / `gmake check_parallel` in an agent session, validate with `gmake check_repo` only" to `docs/CAWK_CODE_RULES.md`
+- Add the three domains (data centers, operator / ISP, security) to the supplier lists of `README.md` and `CLAUDE.md`, the entry `domain` to `docs/CAWK_GLOSSARY.md`, a data center row to `docs/README.md`, the data center naming to `docs/CAWK_WRITING_TESTS.md` and the `regexos=` example to `QUICK.md`
+- Add the rule "`tmp/` stays in the distribution" to `docs/CAWK_CODE_RULES.md` and `tmp/` to the directory layout of `CLAUDE.md`
+- Add `docs/README.md` (index of the docs, "I want to..." table), `docs/CAWK_WRITING_TESTS.md` (tutorial: pipeline, anatomy of a test, m4 block, PSIRT, mistakes), `docs/CAWK_GLOSSARY.md` and `docs/CAWK_TROUBLESHOOTING.md`
+- Add the contents and the links to the docs index, glossary, troubleshooting and tutorial to `README.md`, `QUICK.md`, `CONTRIBUTING.md`, `CLAUDE.md` and `AGENTS.md`
+- Add the rules "Docs index" and the `validate/` README to `docs/CAWK_CODE_RULES.md`
+- Add the rule "Searching configurations" to `docs/CAWK_CODE_RULES.md`
+- Add the rule "No `.orig` in a release" to `docs/CAWK_CODE_RULES.md`
+- Add the section "Validation, `.gitignore` and CI Coherence" to `docs/CAWK_CODE_RULES.md`
+- Add `gmake system` after the installation to `README.md`, `QUICK.md`, `docs/README.md`, `docs/CAWK_TROUBLESHOOTING.md` and `CLAUDE.md`, and the `check_system` prerequisite of `check_repo`/`check_run` to the help of `Makefile.support.help.mk`
+
+### CI/CD
+
+- Add a `gmake check_parallel` step in `cicd/test.yml` and `.github/workflows/test.yml`
+
+### Build
+
+- Add `*.orig` to `.gitignore`
+- Add `tmp/*` with the exception `!tmp/.gitkeep` to `.gitignore`
+
 ## [v5.1.2] - November 2026
 
 - Fix issue with CICD <gmake check>
@@ -262,7 +410,7 @@
 - Add a `check_track` self-test: fail when the trace does not hold one line per counter of `checkdiff.new`
 - Fix `email_send` zip failure branch (`exit 1` outside the `||` group, `mutt` never invoked)
 - Fix `%.gawk.m4` and `%.gawk.include.m4` compilation rules: a failing `m4` removes the target (no more `|| true`)
-- Fix `tests_check_nok` exit code: fails when a `cawk test error` is found
+- Fix `tests_check_nok` exit code: fails when a `cawk error:` is found
 - Fix `archive_repo`/`archive_run` exit 1 when `tar` fails, `delete_audit` exit 1 when the audit does not exist
 - Fix messages: `tests_run_copy <supplier>` space, `email_send done`, `database_email_add done`, `cawk error:` prefix in `check` and `git_branch_*_check`
 - Fix `check`: remove the `delete_audit` calls on audits that do not exist

@@ -10,7 +10,7 @@
 BEGIN {
     FS = ";"
     OFS = ";"
-    db_file = "database/db_exception.txt"
+    db_file = (ENVIRON["CAWK_DB_OUT"] != "") ? ENVIRON["CAWK_DB_OUT"] : "database/db_exception.txt"
 
     if (ARGC < 3) {
         print "Usage: gawk -f catalog_build_exceptions_db.gawk audit [exception_file_path]" > "/dev/stderr"

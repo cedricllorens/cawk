@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : roles targets (roles_list, roles_perm)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   roles_list roles_perm

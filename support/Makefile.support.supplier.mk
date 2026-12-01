@@ -4,9 +4,12 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : supplier and option validation: check_supplier (yes/no and >= 1 options, audit name charset), supplier, system, check_system, common
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
-  check_supplier common supplier system
+  check_supplier check_system common supplier system
 
 check_supplier:
 ifeq ($(filter $(strip $(PSIRT_ONLY)),yes no),)
@@ -30,8 +33,11 @@ ifeq ($(filter $(strip $(SECRETSCAN)),yes no),)
 	exit 1
 endif
 # the value is never echoed: it would be expanded into the shell command line
-	@bad=0; $(foreach v,MAKE_PARALLEL JSON HTML HYPERCUBE_INCONSISTENCY HYPERCUBE_REDUNDANCY DATA_SET TIMELINE EMAIL_ZIPFILE_LARGE CATALOG_BUILD DEADBEEF BADFORMAT CRLF TMP_ASSESSMENT_FILES,$(if $(filter $(strip $($(v))),yes no),,echo "cawk error: $(v) is not yes or no ----"; bad=1;)) [ $$bad -eq 0 ] || exit 1
-	@bad=0; $(foreach v,MAKE_J MAKE_LOAD_AVG DEADBEEF_THRESHOLD_DAYS DATA_SET_KEEP,printf '%s' '$(strip $($(v)))' | grep -Eq '^[1-9][0-9]*$$' || { echo "cawk error: $(v) is not a number >= 1 ----"; bad=1; }; ) [ $$bad -eq 0 ] || exit 1
+	@bad=0; $(foreach v,MAKE_PARALLEL JSON HTML HYPERCUBE_INCONSISTENCY HYPERCUBE_REDUNDANCY VERBOSE COLLECT ALL_ARCHIVE CAWK_LOCK_WAIT DATA_SET TIMELINE EMAIL_ZIPFILE_LARGE CATALOG_BUILD DEADBEEF BADFORMAT CRLF TMP_ASSESSMENT_FILES,$(if $(filter $(strip $($(v))),yes no),,echo "cawk error: $(v) is not yes or no ----"; bad=1;)) [ $$bad -eq 0 ] || exit 1
+ifeq ($(strip $(CATALOG_BUILD)),yes)
+	$(ECHO) "cawk warning: CATALOG_BUILD=yes is deprecated and ignored: the checks read database/db_info.txt without rebuilding it (the rebuild is the manual catalog_build target, under the db lock), so that concurrent audits never rewrite the central databases ----"
+endif
+	@bad=0; $(foreach v,MAKE_J MAKE_LOAD_AVG DEADBEEF_THRESHOLD_DAYS DATA_SET_KEEP MAKE_FILES_PER_TARGET MAKE_FILES_PER_TARGET_PSIRT MAKE_FILES_PER_TARGET_MAX CAWK_LOCK_POLL,printf '%s' '$(strip $($(v)))' | grep -Eq '^[1-9][0-9]*$$' || { echo "cawk error: $(v) is not a number >= 1 ----"; bad=1; }; ) [ $$bad -eq 0 ] || exit 1
 ifneq ($(strip $(supplier)),)
 ifeq ($(filter $(supplier),$(SUPPLIER_SCOPE)),)
 	$(ECHO) "cawk error: ($(supplier)) is not in the list of suppliers covered by cawk ($(SUPPLIER_SCOPE)) ----"
@@ -41,7 +47,9 @@ endif
 ifneq ($(origin audit),undefined)
 # audit is exported to the recipe environment: never expand it in the shell command line
 	@printf '%s' "$$audit" | grep -Eq '^[A-Za-z0-9_-]+$$' || { echo "cawk error: audit must only contain letters, digits, '_' and '-' ----" ; exit 1 ; }
+	@case "$$audit" in repo|run) echo "cawk error: audit name <$$audit> is reserved (it is the tag of the contexts repo and run), choose another name ----"; exit 1;; esac
 endif
+	@printf '%s' '$(strip $(CAWK_LOCK_TIMEOUT))' | grep -Eq '^[0-9]+$$' || { echo "cawk error: CAWK_LOCK_TIMEOUT is not a number >= 0 (0 waits forever) ----"; exit 1; }
 	@if [ $(MAKE_FILES_PER_TARGET) -lt 1 ] || [ $(MAKE_FILES_PER_TARGET) -gt $(MAKE_FILES_PER_TARGET_MAX) ]; then \
 		echo "cawk error: MAKE_FILES_PER_TARGET=$(MAKE_FILES_PER_TARGET) is out of the safe range [1,$(MAKE_FILES_PER_TARGET_MAX)] ----" ; \
 		exit 1 ; \
@@ -57,6 +65,11 @@ supplier:
 
 system:
 	$(TESTS_SYSTEM)/cawk_check_system
+
+# silent system check: no output except a cawk error: line on NOK (always exit 0),
+# prerequisite of check_repo and check_run
+check_system:
+	@$(TESTS_SYSTEM)/cawk_check_system quiet
 
 
 common:

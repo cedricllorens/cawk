@@ -1,0 +1,32 @@
+!Command: show running-config
+!Running configuration last done at: Mon Jan  1 00:00:00 2024
+!Time: Mon Jan  1 00:00:00 2024
+
+version 10.6(1) Bios:version 05.52
+hostname nx-dc04
+vdc nx-dc04 id 1
+  limit-resource vlan minimum 16 maximum 4094
+
+feature nxapi
+feature bgp
+feature lacp
+no feature telnet
+
+username admin password 5 $5$FAKEsalt$FAKEhashFAKEhashFAKEhashFAKEhashFAK  role network-admin
+snmp-server user admin network-admin auth sha FAKEauthkey priv aes-128 FAKEprivkey localizedkey
+logging server 192.0.2.10 6 use-vrf management
+ssh key ecdsa 256 force
+
+vrf context management
+  ip route 0.0.0.0/0 192.0.2.254
+
+interface mgmt0
+  vrf member management
+  ip address 192.0.2.103/24
+
+interface Ethernet1/1
+  switchport
+  no shutdown
+
+line vty
+  exec-timeout 5

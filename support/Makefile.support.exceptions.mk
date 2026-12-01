@@ -4,9 +4,12 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : exception rule management (exceptions_build*, exceptions sync)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
-  exceptions_build exceptions_build_repo exceptions_build_run exceptions_repo  \
+  exceptions_build exceptions_build_repo exceptions_build_run exceptions_fill_all exceptions_fill_repo exceptions_fill_run exceptions_repo  \
   exceptions_run exceptions_run_audit exceptions_run_audit_copy exceptions_run_copy
 
 exceptions_repo:
@@ -45,48 +48,49 @@ exceptions_run_audit:
 	done
 	$(ECHO) "cawk exceptions_run_audit done ----"
 
-exceptions_build_repo: tests_target_common
-	if [ -d exceptions/repo ]; then \
+# db_exception.txt is rewritten ATOMICALLY like db_info.txt (cawk_db_refresh: temporary file renamed under ONE
+# db lock section). The exceptions_fill_* targets are internal (no lock): they append to $$CAWK_DB_OUT
+
+exceptions_fill_repo:
+	@if [ -d exceptions/repo ]; then \
 		find exceptions/repo -type f -name "*.m4" | sort | while read file; do common/catalog_build_exceptions_db.gawk repo "$$file"; done ;\
 	else \
 		m="exceptions/repo directory does not exist"; $(call cawk_phase_err,exceptions_dir) ;\
 	fi
-	$(ECHO) "cawk exceptions_build_repo done ----"
 
-exceptions_build_run: tests_target_common
+exceptions_fill_run:
 ifeq ($(strip $(audit)),)
-	if [ -d exceptions/run ]; then \
+	@if [ -d exceptions/run ]; then \
 		find exceptions/run -type f -name "*.m4" | sort | while read file; do common/catalog_build_exceptions_db.gawk run "$$file"; done ;\
 	else \
 		m="exceptions/run directory does not exist"; $(call cawk_phase_err,exceptions_dir) ;\
 	fi
-	$(ECHO) "cawk exceptions_build_run done ----"
 else
-	if [ -d exceptions/run_$(audit) ]; then \
+	@if [ -d exceptions/run_$(audit) ]; then \
 		find exceptions/run_$(audit) -type f -name "*.m4" | sort | while read file; do common/catalog_build_exceptions_db.gawk $(audit) "$$file"; done ;\
 	else \
 		m="exceptions/run_$(audit) directory does not exist"; $(call cawk_phase_err,exceptions_dir) ;\
 	fi
-	$(ECHO) "cawk exceptions_build_run $(audit) done ----"
 endif
 
-# db_exception.txt is read by the exceptions catalog: built by exceptions_build when missing
+exceptions_fill_all:
+	@$(GMAKE) exceptions_fill_repo && $(GMAKE) exceptions_fill_run audit= && { \
+	for audit in $$($(EXC_DIRS_FIND)); do $(GMAKE) exceptions_fill_run audit=$$audit || exit 1; done; }
+
+exceptions_build_repo: tests_target_common
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call cawk_db_refresh,$(DATABASE_PATH)/db_exception.txt,repo,$(GMAKE) exceptions_fill_repo); }
+	$(ECHO) "cawk exceptions_build_repo done ----"
+
+exceptions_build_run: tests_target_common
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call cawk_db_refresh,$(DATABASE_PATH)/db_exception.txt,$(if $(strip $(audit)),$(strip $(audit)),run),$(GMAKE) exceptions_fill_run audit=$(audit)); }
+	$(ECHO) "cawk exceptions_build_run$(if $(strip $(audit)), $(audit)) done ----"
+
+# db_exception.txt is read by the exceptions catalog: built by exceptions_build when missing (rechecked under the lock)
 $(DATABASE_EXCEPTION):
-	$(GMAKE) exceptions_build
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { [ -s $@ ] || $(GMAKE) exceptions_build; }
 
 exceptions_build: tests_target_common
-	$(RM) -f $(DATABASE_PATH)/db_exception.txt
-	touch $(DATABASE_PATH)/db_exception.txt
-	$(GMAKE) exceptions_build_repo
-	$(GMAKE) exceptions_build_run audit=
-	@count=$$($(EXC_DIRS_FIND) | wc -l); \
-	if [ "$$count" -eq 0 ]; then \
-		$(ECHO) "cawk exceptions_build: no run audits found, skipping exceptions_build_run"; \
-	else \
-		$(EXC_DIRS_FIND) | while read -r audit; do \
-			$(GMAKE) exceptions_build_run audit=$$audit || exit 1; \
-		done; \
-	fi
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call cawk_db_refresh,$(DATABASE_PATH)/db_exception.txt,,$(GMAKE) exceptions_fill_all); }
 	$(ECHO) "cawk exceptions_build done ----"
 
 # -----

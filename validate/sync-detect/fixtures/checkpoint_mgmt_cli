@@ -1,0 +1,1 @@
+mgmt_cli add access-rule name "Allow_SSH" layer "Network" position 1 action "Accept"

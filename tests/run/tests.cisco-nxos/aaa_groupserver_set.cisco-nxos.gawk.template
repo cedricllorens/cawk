@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : aaa_groupserver_set.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <aaa group server> is set
+# @description : the aaa servers must be grouped to apply a fallback order (group server, then local)
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : IA-2 | Identification and Authentication | Ensure unique identification and authentication of organizational users is configured
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^aaa group server (tacacs\+|radius)/ {
+	print_err("aaa_groupserver_set.cisco-nxos.gawk",$0,FNR,"medium","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("aaa_groupserver_set.cisco-nxos.gawk","<aaa group server> is not set",0,"medium","error");
+}
+
+END {
+}

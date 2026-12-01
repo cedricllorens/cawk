@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : git targets (gitcommit, gitpush, gitcheck*...): every one but gitcheck* requires FORCE=yes
+# (see CLAUDE.md, Build System Architecture)
+
 
 # ------------------------------------------------------------
 # Git workflow - two release modes (all targets need FORCE=yes)
@@ -97,6 +100,19 @@ gitcheck_orthogonality:
 		[ -d "$${d%.psirt}" ] || nopsirt="$$nopsirt$$d\n"; \
 	done; \
 	report "psirt test directories without standard tests directory" "$$(printf '%b' "$$nopsirt")"; \
+	lockinc=""; grep -q "^include support/Makefile.support.lock.mk" Makefile || lockinc="Makefile does not include support/Makefile.support.lock.mk\n"; \
+	report "the lock support is not included by the Makefile" "$$(printf '%b' "$$lockinc")"; \
+	lockig=""; grep -q "^\.cawk-lock/" .gitignore || lockig=".cawk-lock/ is not gitignored\n"; \
+	report "the lock directory is not gitignored" "$$(printf '%b' "$$lockig")"; \
+	nolock=""; \
+	for f in support/Makefile.support.database.mk support/Makefile.support.collect.mk support/Makefile.support.catalog.mk support/Makefile.support.exceptions.mk support/Makefile.support.audit.mk support/Makefile.support.clean.mk; do \
+		grep -q "cawk_lock_acquire\|cawk_lock_guard" "$$f" || nolock="$$nolock$$f\n"; done; \
+	report "a shared-state .mk neither locks (cawk_lock_acquire) nor guards (cawk_lock_guard)" "$$(printf '%b' "$$nolock")"; \
+	badrm=""; \
+	for f in support/Makefile.support*.mk; do \
+		b=$$(gawk -f support/gitcheck_rm_target.awk "$$f"); \
+		[ -z "$$b" ] || badrm="$$badrm$$b\n"; done; \
+	report "a recipe removes its target with rm -f $$@ (use a pid-tagged tmp file and mv, never rm -f $$@)" "$$(printf '%b' "$$badrm")"; \
 	exit $$rc
 	$(ECHO) "cawk gitcheck_orthogonality done ----"
 
@@ -290,6 +306,9 @@ gitinstallcicd:
 
 gitcommit: gitinstallcicd
 	if [ "$(FORCE)" = "yes" ]; then \
+		n=$$(find . -type f -name '*.orig' | wc -l | tr -d ' '); \
+		$(ECHO) "cawk gitcommit: removing $$n .orig backup file(s) before git add ----"; \
+		$(GMAKE) --no-print-directory clean_orig FORCE=yes || { $(ECHO) "cawk error: clean_orig failed, gitcommit stopped ----"; exit 1; }; \
 		git add .; \
 		msg="*$(CAWK_RELEASE) ref ChangeLog"; \
 		if [ -n "$(CO_AUTHOR)" ]; then \
@@ -311,6 +330,10 @@ gitcommit: gitinstallcicd
 
 gitpush: git_branch_master_check
 	@if [ "$(FORCE)" = "yes" ]; then \
+		if [ -n "$$(find . -type f -name '*.orig' | head -n 1)" ] || [ -n "$$(git ls-files '*.orig' | head -n 1)" ]; then \
+			$(ECHO) "cawk error: .orig backup files present, run gmake clean_orig FORCE=yes then gitcommit ----"; \
+			exit 1; \
+		fi; \
 		git push origin master; \
 	else \
 		$(ECHO) "cawk error: FORCE=yes must be set to run gitpush ----"; \
@@ -322,6 +345,10 @@ gitpush: git_branch_master_check
 
 gitpushbranch: git_branch_not_master_check
 	@if [ "$(FORCE)" = "yes" ]; then \
+		if [ -n "$$(find . -type f -name '*.orig' | head -n 1)" ] || [ -n "$$(git ls-files '*.orig' | head -n 1)" ]; then \
+			$(ECHO) "cawk error: .orig backup files present, run gmake clean_orig FORCE=yes then gitcommit ----"; \
+			exit 1; \
+		fi; \
 		git push origin $(CAWK_RELEASE)-beta; \
 	else \
 		$(ECHO) "cawk error: FORCE=yes must be set to run gitpushbranch ----"; \

@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : stops at parse time on an unknown NAME=value of the command line (did you mean ...), before any target
+# (see CLAUDE.md, Build System Architecture)
+
 
 # Unknown NAME=value on the command line (PSIRT_ONY=yes): cawk error and stop before any target runs, whatever the target.
 # Included right after support/Makefile.support.vars.mk, the check runs at parse time: nothing else is executed.

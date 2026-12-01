@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : email notification targets (email_send, database_email_*)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   email_send email_send_audit

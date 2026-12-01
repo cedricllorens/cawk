@@ -1,0 +1,49 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : linevty_transporttelnet_notset.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <line vty transport input telnet> is not set
+# @description : telnet sends the credentials and the session in clear text, only ssh must be allowed on vty lines
+# @actions : remove the statements from the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : CM-7 | Configuration Management | Ensure least functionality is configured
+# @risk_level : high
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+	inblock = 0;
+}
+
+/^line vty/ {
+	inblock = 1;
+	next;
+}
+
+/^([^[:space:]]|$)/ {
+	inblock = 0;
+}
+
+inblock && /^[[:space:]]+transport input (telnet|all)([[:space:]]|$)/ {
+	print_err("linevty_transporttelnet_notset.cisco-nxos.gawk",$0,FNR,"high","error");
+	pass = 0;
+}
+
+ENDFILE {
+	if ( pass ) print_err("linevty_transporttelnet_notset.cisco-nxos.gawk","<line vty transport input telnet> is not set",0,"high","pass");
+}
+
+END {
+}

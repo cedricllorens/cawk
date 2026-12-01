@@ -46,6 +46,12 @@ jobs:
           set -x
           gmake check 2>&1 | tee check_output.txt
 
+      - name: Run gmake check_parallel
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          gmake check_parallel 2>&1 | tee check_parallel_output.txt
+
       - name: Verify results
         shell: bash
         run: |
@@ -79,5 +85,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: check-output
-          path: check_output.txt
+          path: |
+            check_output.txt
+            check_parallel_output.txt
           retention-days: 7

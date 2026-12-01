@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : compilation pattern rules and assessment macros (no variable)
+# (see CLAUDE.md, Build System Architecture)
+
 
 # Variables: none here, every variable of cawk is in support/Makefile.support.vars.mk
 
@@ -20,85 +23,88 @@
 # These rules must NOT be marked .PHONY (they produce actual file artifacts).
 # ===============================================================================
 
+# NOTE: every compilation writes a pid-tagged temporary ($@.new.$$$$ / $@.tmp.$$$$) then renames it
+# atomically (mv) onto $@: two concurrent gmake invocations never share a temporary file, and a failed
+# build never removes the previous $@ (only its own tagged temporaries). $@ itself keeps its fixed name:
+# it is read by that name everywhere (e.g. database/censor/censor_regex).
+
 %.gawk: %.gawk.template
-	sed -f support/tests.sed $< > $@ || true
-	@if [ ! -s $@ ]; then \
-		m="failed to compile $< (empty file in $@)"; $(call cawk_phase_err,compile); \
-		rm -f $@; \
+	@sed -f support/tests.sed $< > $@.new.$$$$ || true; \
+	if [ ! -s $@.new.$$$$ ]; then \
+		m="failed to compile $< (empty file)"; $(call cawk_phase_err,compile); \
+		rm -f $@.new.$$$$; \
 		false; \
-	elif [ -z "$(filter common/%,$<)" ]; then \
-		if ! { IFS= read -r l < $@; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
-			m="failed to compile $< (missing shebang in $@)"; $(call cawk_phase_err,compile); \
-			rm -f $@; \
-			false; \
-		fi; \
-	fi
+	elif [ -z "$(filter common/%,$<)" ] && ! { IFS= read -r l < $@.new.$$$$; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
+		m="failed to compile $< (missing shebang)"; $(call cawk_phase_err,compile); \
+		rm -f $@.new.$$$$; \
+		false; \
+	else \
+		mv -f $@.new.$$$$ $@; \
+	fi; \
 	chmod 750 $@
 
 %.gawk: %.gawk.include common/test_generic_psirt.gawk.template support/tests.sed
-	sed -e 's|CAWK_PSIRT_NAME|$(basename $@).gawk.include|g' -e 's|CAWK_PSIRT_TESTNAME|$(notdir $(basename $@))|g' -e 's|CAWK_PSIRT_OS|os|g' common/test_generic_psirt.gawk.template > $@.swap || true
-	sed -f support/tests.sed $@.swap > $@ || true
-	@if [ ! -s $@ ]; then \
-		m="failed to compile $< (empty file in $@)"; $(call cawk_phase_err,compile); \
-		rm -f $@ $@.swap; \
+	@sed -e 's|CAWK_PSIRT_NAME|$(basename $@).gawk.include|g' -e 's|CAWK_PSIRT_TESTNAME|$(notdir $(basename $@))|g' -e 's|CAWK_PSIRT_OS|os|g' common/test_generic_psirt.gawk.template > $@.swap.$$$$ || true; \
+	sed -f support/tests.sed $@.swap.$$$$ > $@.new.$$$$ || true; \
+	if [ ! -s $@.new.$$$$ ]; then \
+		m="failed to compile $< (empty file)"; $(call cawk_phase_err,compile); \
+		rm -f $@.new.$$$$ $@.swap.$$$$; \
 		false; \
-	elif ! { IFS= read -r l < $@; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
-		m="failed to compile $< (missing shebang in $@)"; $(call cawk_phase_err,compile); \
-		rm -f $@ $@.swap; \
+	elif ! { IFS= read -r l < $@.new.$$$$; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
+		m="failed to compile $< (missing shebang)"; $(call cawk_phase_err,compile); \
+		rm -f $@.new.$$$$ $@.swap.$$$$; \
 		false; \
-	fi
-	rm -f $@.swap
+	else \
+		rm -f $@.swap.$$$$; \
+		mv -f $@.new.$$$$ $@; \
+	fi; \
 	chmod 750 $@
 
 # psirt test written with the macros of m4/cawk_psirt.m4 : the generated include (*.gawk.include.gen, not versioned) is read by the engine at run time
 %.gawk: %.gawk.include.m4 common/test_generic_psirt.gawk.template support/tests.sed m4/cawk_psirt.m4
-	m4 -I m4 $< > $(basename $@).gawk.include.m4out && sed -f support/tests.sed $(basename $@).gawk.include.m4out > $(basename $@).gawk.include.gen || rm -f $(basename $@).gawk.include.gen
-	@rm -f $(basename $@).gawk.include.m4out
-	@if [ ! -s $(basename $@).gawk.include.gen ]; then \
+	@m4 -I m4 $< > $(basename $@).gawk.include.m4out.$$$$ && sed -f support/tests.sed $(basename $@).gawk.include.m4out.$$$$ > $(basename $@).gawk.include.gen.new.$$$$ && mv -f $(basename $@).gawk.include.gen.new.$$$$ $(basename $@).gawk.include.gen || rm -f $(basename $@).gawk.include.gen.new.$$$$ $(basename $@).gawk.include.m4out.$$$$; \
+	rm -f $(basename $@).gawk.include.m4out.$$$$; \
+	if [ ! -s $(basename $@).gawk.include.gen ]; then \
 		m="failed to compile $< (empty file in $(basename $@).gawk.include.gen)"; $(call cawk_phase_err,compile); \
 		rm -f $(basename $@).gawk.include.gen; \
 		false; \
-	fi
-	sed -e 's|CAWK_PSIRT_NAME|$(basename $@).gawk.include.gen|g' -e 's|CAWK_PSIRT_TESTNAME|$(notdir $(basename $@))|g' -e 's|CAWK_PSIRT_OS|os|g' common/test_generic_psirt.gawk.template > $@.swap || true
-	sed -f support/tests.sed $@.swap > $@ || true
-	@if [ ! -s $@ ]; then \
-		m="failed to compile $< (empty file in $@)"; $(call cawk_phase_err,compile); \
-		rm -f $@ $@.swap; \
+	fi; \
+	sed -e 's|CAWK_PSIRT_NAME|$(basename $@).gawk.include.gen|g' -e 's|CAWK_PSIRT_TESTNAME|$(notdir $(basename $@))|g' -e 's|CAWK_PSIRT_OS|os|g' common/test_generic_psirt.gawk.template > $@.swap.$$$$ || true; \
+	sed -f support/tests.sed $@.swap.$$$$ > $@.new.$$$$ || true; \
+	if [ ! -s $@.new.$$$$ ]; then \
+		m="failed to compile $< (empty file)"; $(call cawk_phase_err,compile); \
+		rm -f $@.new.$$$$ $@.swap.$$$$; \
 		false; \
-	elif ! { IFS= read -r l < $@; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
-		m="failed to compile $< (missing shebang in $@)"; $(call cawk_phase_err,compile); \
-		rm -f $@ $@.swap; \
+	elif ! { IFS= read -r l < $@.new.$$$$; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
+		m="failed to compile $< (missing shebang)"; $(call cawk_phase_err,compile); \
+		rm -f $@.new.$$$$ $@.swap.$$$$; \
 		false; \
-	fi
-	rm -f $@.swap
+	else \
+		rm -f $@.swap.$$$$; \
+		mv -f $@.new.$$$$ $@; \
+	fi; \
 	chmod 750 $@
 
 %.gawk: %.gawk.m4
-	m4 -I m4 $< > $@.m4out && sed -f support/tests.sed $@.m4out > $@ || rm -f $@
-	@rm -f $@.m4out
-	@if [ ! -s $@ ]; then \
+	@m4 -I m4 $< > $@.m4out.$$$$ && sed -f support/tests.sed $@.m4out.$$$$ > $@.new.$$$$ && mv -f $@.new.$$$$ $@ || { rm -f $@.m4out.$$$$ $@.new.$$$$; false; }; \
+	rm -f $@.m4out.$$$$; \
+	if [ ! -s $@ ]; then \
 		m="failed to compile $< (empty file in $@)"; $(call cawk_phase_err,compile); \
-		rm -f $@; \
 		false; \
-	elif [ -z "$(filter common/%,$<)" ]; then \
-		if ! { IFS= read -r l < $@; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
-			m="failed to compile $< (missing shebang in $@)"; $(call cawk_phase_err,compile); \
-			rm -f $@; \
-			false; \
-		fi; \
-	fi
+	elif [ -z "$(filter common/%,$<)" ] && ! { IFS= read -r l < $@; case "$$l" in "#!"*) true;; *) false;; esac; }; then \
+		m="failed to compile $< (missing shebang in $@)"; $(call cawk_phase_err,compile); \
+		false; \
+	fi; \
 	chmod 750 $@
 
 %.script: %.script.sh
-	cp $< $@
-	chmod 750 $@
+	@cp $< $@.new.$$$$ && mv -f $@.new.$$$$ $@ && chmod 750 $@ || { rm -f $@.new.$$$$; false; }
 
 %: %.m4
-	m4 -I m4 -I $(TESTS_COMMON_PATH)/censor $< > $@.tmp && sed '/^$$/d' $@.tmp > $@ && rm -f $@.tmp || { m="m4 failed for $<"; $(call cawk_phase_err,compile); rm -f $@ $@.tmp; false; }
+	m4 -I m4 -I $(TESTS_COMMON_PATH)/censor $< > $@.tmp.$$$$ && sed '/^$$/d' $@.tmp.$$$$ > $@.new.$$$$ && mv -f $@.new.$$$$ $@ && rm -f $@.tmp.$$$$ || { m="m4 failed for $<"; $(call cawk_phase_err,compile); rm -f $@.tmp.$$$$ $@.new.$$$$; false; }
 
 checkdiff/scripts/%: checkdiff/scripts/%.sh
-	cp $< $@ || true
-	chmod 755 $@
+	@cp $< $@.new.$$$$ && mv -f $@.new.$$$$ $@ && chmod 755 $@ || { rm -f $@.new.$$$$; false; }
 
 # ===============================================================================
 # MACROS DATABASE
@@ -110,7 +116,7 @@ checkdiff/scripts/%: checkdiff/scripts/%.sh
 # $(1) = database file path (db_sync.txt, db_email.txt, db_postaudit.txt)
 # -------------------------------------------------------------------------------------------
 define sort_database_file
-	@if [ -s $(1) ]; then sort -k1 $(1) -o $(1); fi
+	if [ -s $(1) ]; then sort -k1 $(1) -o $(1); fi
 endef
 
 # ===============================================================================
@@ -334,7 +340,7 @@ endef
 # $(1) = report_dir, $(2) = audit key (repo|run|$(audit)), $(3) = file receiving the stderr of report_html.gawk
 # -------------------------------------------------------------------------------------------
 define cawk_html_gen
-	base64 -w0 $(LOGO_HTML) > $(TESTS_TMP)/logo_html.b64 2>/dev/null || : ; $(TESTS_COMMON_PATH)/report_html.gawk -v HTML_SKELETON=$(TESTS_COMMON_PATH)/report_html.skeleton.html -v CONTEXT=$(2) -v AUDIT=$(2) -v CAWK_RELEASE=$(CAWK_RELEASE) -v LOGO_HTML=$(LOGO_HTML) -v LOGO_B64=$(TESTS_TMP)/logo_html.b64 $(if $(strip $(audit)),-v "DATA_SET_FILES=$$(ls $(DATA_SET_PATH)/run_$(strip $(audit))/data_set_$(strip $(audit))_*.txt 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')" -v DATA_SET_KEEP=$(DATA_SET_KEEP)) $(DATABASE_CIS_INFO) $(1)/assessment.all$(CSV_EXT) > $(1)/assessment.all.summary.html 2>>$(3)
+	base64 -w0 $(LOGO_HTML) > $(TESTS_TMP)/logo_html.$(2).b64.$$$$ 2>/dev/null && mv -f $(TESTS_TMP)/logo_html.$(2).b64.$$$$ $(TESTS_TMP)/logo_html.$(2).b64 || rm -f $(TESTS_TMP)/logo_html.$(2).b64.$$$$; $(TESTS_COMMON_PATH)/report_html.gawk -v HTML_SKELETON=$(TESTS_COMMON_PATH)/report_html.skeleton.html -v CONTEXT=$(2) -v AUDIT=$(2) -v CAWK_RELEASE=$(CAWK_RELEASE) -v LOGO_HTML=$(LOGO_HTML) -v LOGO_B64=$(TESTS_TMP)/logo_html.$(2).b64 $(if $(strip $(audit)),-v "DATA_SET_FILES=$$(ls $(DATA_SET_PATH)/run_$(strip $(audit))/data_set_$(strip $(audit))_*.txt 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')" -v DATA_SET_KEEP=$(DATA_SET_KEEP)) $(DATABASE_CIS_INFO) $(1)/assessment.all$(CSV_EXT) > $(1)/assessment.all.summary.html 2>>$(3)
 endef
 
 # -------------------------------------------------------------------------------------------
@@ -345,7 +351,8 @@ endef
 # -------------------------------------------------------------------------------------------
 define cawk_secretscan_csv
 if [ "$(strip $(SECRETSCAN))" = "yes" ]; then \
-		if CENSOR_MODE=censor CENSOR_CSV=yes CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" find $(1) -maxdepth 1 -type f -name '$(CAWK_SECRETSCAN_GLOB)' ! -name '*.censored.csv' -exec $(TESTS_COMMON_PATH)/censor.gawk {} + 2>>$(2)/report_all.err; then \
+		if CENSOR_MODE=censor CENSOR_CSV=yes CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" find $(1) -maxdepth 1 -type f -name '$(CAWK_SECRETSCAN_GLOB)' ! -name '*.censored.csv' -exec $(TESTS_COMMON_PATH)/censor.gawk {} + 2>>$(2)/report_all.err \
+		&& find $(1) -maxdepth 1 -type f -name '$(CAWK_SECRETSCAN_GLOB)' ! -name '*.censored.csv' -exec sh -c 'for f; do c=$${f%.csv}.censored.csv; [ -f "$$c" ] && [ "$$(wc -l < "$$f")" = "$$(wc -l < "$$c")" ] && gawk -F";" "NF != 6 { exit 1 }" "$$c" || { echo "cawk error: secretscan: $$c is not consistent with $$f ----" >&2; exit 1; }; done' sh {} + 2>>$(2)/report_all.err; then \
 			find $(1) -maxdepth 1 -type f -name '$(CAWK_SECRETSCAN_GLOB)' ! -name '*.censored.csv' -delete; \
 			$(ECHO_INFO) "cawk secretscan (SECRETSCAN=yes CENSOR_LEVEL=$(strip $(CENSOR_LEVEL))): censored csv reports written, $$(find $(1) -maxdepth 1 -type f -name 'assessment.*.censored.csv' | wc -l) csv report(s) censored, originals removed ----"; \
 		else \
@@ -461,16 +468,17 @@ endef
 define cawk_check_recap
 	@csv="$(REPORT_PATH)/$(2)/assessment.all$(CSV_EXT)"; \
 	if [ ! -f "$$csv" ]; then $(ECHO) "cawk error: $(4) recap: $$csv not found ----"; exit 1; fi; \
-	end=$$(date +%s); start=$$(cat $(TESTS_TMP)/check_start.$(2) 2>/dev/null || echo $$end); \
+	end=$$(date +%s); start=$$(cat $(TESTS_TMP)/check_start.$(2) 2>/dev/null || echo $$end); rm -f $(TESTS_TMP)/check_start.$(2); \
 	nt=0; nc=0; nr=0; ns=0; \
 	$(foreach scope,$(CHECK_SCOPE),if [ -d "$(CONFIGURATION_$(scope)_$(1)_PATH)" ]$(if $(strip $(3)), && { [ -d "$(TESTS_$(scope)_$(1)_PATH)" ] || [ -d "$(TESTS_$(scope)_$(1)_PSIRT_PATH)" ]; }); then \
 		t=$$( { $(if $(filter yes,$(strip $(PSIRT_ONLY))),:;,find "$(TESTS_$(scope)_$(1)_PATH)" -type f -name '*.gawk' 2>/dev/null;) $(if $(filter yes,$(strip $(STANDARD_ONLY))),:;,find "$(TESTS_$(scope)_$(1)_PSIRT_PATH)" -type f -name '*.gawk' 2>/dev/null;) } | wc -l ); \
-		c=$$(find "$(CONFIGURATION_$(scope)_$(1)_PATH)" -maxdepth 1 -type f 2>/dev/null | wc -l); \
+		c=$$(find "$(CONFIGURATION_$(scope)_$(1)_PATH)" -maxdepth 1 $(FIND_CONF_SELECT) 2>/dev/null | wc -l); \
 		nt=$$((nt+t)); nc=$$((nc+c)); nr=$$((nr+t*c)); ns=$$((ns+1)); \
 	fi; ) \
 	errs=$$(find $(LOGS_PATH)/$(2) -maxdepth 1 -type f -name '*.err' -exec cat {} + 2>/dev/null | grep -vc '^[[:space:]]*$$' || true); \
 	$(ECHO) "cawk recap $(4) ----"; \
 	$(ECHO) "cawk duration      : $$((end-start)) s (MAKE_PARALLEL=$(strip $(MAKE_PARALLEL)))"; \
+	$(ECHO) "cawk locks         : CAWK_LOCK_WAIT=$(strip $(CAWK_LOCK_WAIT)) CAWK_LOCK_TIMEOUT=$(strip $(CAWK_LOCK_TIMEOUT)) CAWK_LOCK_POLL=$(strip $(CAWK_LOCK_POLL)) CAWK_LOCK_DIR=$(CAWK_LOCK_DIR) ----"; \
 	$(ECHO) "cawk suppliers     : $$ns"; \
 	$(ECHO) "cawk tests x confs : $$nt tests, $$nc confs, $$nr executions"; \
 	LC_ALL=C gawk -F';' '{ s = $$NF; r = $$(NF-1); st[s]++; if (s != "pass") { n = split(r, a, "|"); for (i = 1; i <= n; i++) rk[a[i]]++ } } \

@@ -1,0 +1,65 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : int_stormcontrol_set.arista-eos.gawk
+# @supplier : arista-eos
+# @purpose : check if <storm-control> is set on access ports
+# @description : an access port must limit broadcast and multicast storms (storm-control)
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : SC-7 | System and Communications Protection | Ensure boundary protection is configured
+# @risk_level : low
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+function flush_if() {
+	if ( inif && access && !storm ) {
+		print_err("int_stormcontrol_set.arista-eos.gawk", ifname " is an access port without storm-control", ifline, "low", "error");
+		pass = 0;
+	}
+	inif = 0;
+}
+
+BEGINFILE {
+	pass = 1;
+	inif = 0;
+}
+
+/^([^[:space:]]|$)/ {
+	flush_if();
+}
+
+/^interface (Ethernet|Et)[0-9]/ {
+	inif = 1;
+	access = 0;
+	storm = 0;
+	ifname = $0;
+	ifline = FNR;
+	next;
+}
+
+inif && /^[[:space:]]+switchport mode access/ {
+	access = 1;
+}
+
+inif && /^[[:space:]]+storm-control / {
+	storm = 1;
+}
+
+ENDFILE {
+	flush_if();
+	if ( pass ) print_err("int_stormcontrol_set.arista-eos.gawk","<storm-control> is set on access ports",0,"low","pass");
+}
+
+END {
+}

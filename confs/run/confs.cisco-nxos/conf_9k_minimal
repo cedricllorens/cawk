@@ -1,0 +1,12 @@
+!Command: show running-config
+!Time: Mon Jan  1 00:00:00 2024
+
+version 10.4(2) Bios:version 05.51
+
+feature bgp
+
+interface mgmt0
+  ip address 192.0.2.105/24
+
+interface Ethernet1/1
+  no shutdown

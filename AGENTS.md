@@ -6,5 +6,5 @@ The **development rules** (how to work safely and consistently on cawk, git work
 
 @docs/CAWK_CODE_RULES.md
 
-**Reference split into [docs/](docs/), read on demand:** [placeholders `%SED_*`](docs/CAWK_SED_PLACEHOLDERS.md), [global options](docs/CAWK_OPTIONS.md), [database formats and censor_regex](docs/CAWK_DATABASE_FORMAT.md).
+**Reference split into [docs/](docs/), read on demand:** [placeholders `%SED_*`](docs/CAWK_SED_PLACEHOLDERS.md), [global options](docs/CAWK_OPTIONS.md), [database formats and censor_regex](docs/CAWK_DATABASE_FORMAT.md). New to cawk: [docs index](docs/README.md), [glossary](docs/CAWK_GLOSSARY.md), [writing a test](docs/CAWK_WRITING_TESTS.md), [troubleshooting](docs/CAWK_TROUBLESHOOTING.md).
 

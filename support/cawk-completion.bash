@@ -1,4 +1,4 @@
-# bash completion for gmake in a cawk directory: targets, audit=, supplier=, common options
+# bash completion for gmake in a cawk directory: targets, audit=, supplier=, test=, confs=, tests=, common options
 # install: source support/cawk-completion.bash from the cawk root directory, or everywhere with these lines in ~/.bashrc:
 #   export CAWK_HOME=/home/cedric/Documents/cawk
 #   source "$CAWK_HOME/support/cawk-completion.bash"
@@ -13,7 +13,7 @@ _cawk_targets() {
 
 # options and their values, read from vars.mk (never written here): yes/no options (NAME ?= yes|no), CENSOR_LEVEL, collectors of database/collectors
 _cawk_bool_options() {
-	awk '/^[A-Z][A-Z0-9_]* *\?= *(yes|no)([ \t]|$)/ { print $1 }' support/Makefile.support.vars.mk
+	awk '/^(export )?[A-Z][A-Z0-9_]* *\?= *(yes|no)([ \t]|$)/ { print ($1 == "export" ? $2 : $1) }' support/Makefile.support.vars.mk
 }
 
 _cawk_complete() {
@@ -41,6 +41,30 @@ _cawk_complete() {
 		topic=*)
 			COMPREPLY=($(compgen -W "$(_cawk_targets | sed 's/^/topic=/')" -- "$cur"))
 			;;
+		confs=*)
+			# check_confs: any file or directory path (inside or outside cawk), a directory gets its trailing /
+			local p=${cur#confs=} f
+			COMPREPLY=($(for f in $(compgen -f -- "$p"); do if [ -d "$f" ]; then echo "confs=$f/"; else echo "confs=$f"; fi; done))
+			[ "${#COMPREPLY[@]}" -eq 1 ] && case ${COMPREPLY[0]} in */) compopt -o nospace 2>/dev/null ;; esac
+			;;
+		tests=*)
+			COMPREPLY=($(compgen -W "tests=run" -- "$cur"))
+			;;
+		test=*)
+			# tests (compiled or compilable source, given as <name>.gawk) of the context on the command line:
+			# tests/repo for check_test_repo, tests/run for check_test_run (their audit= is ignored), tests/run_<audit> with audit=, tests/repo otherwise
+			local w a= s= d= ctx=repo fixed=
+			for w in "${COMP_WORDS[@]}"; do
+				case $w in audit=*) a=${w#audit=} ;; supplier=*) s=${w#supplier=} ;; check_test_repo) fixed=repo ;; check_test_run) fixed=run ;; esac
+			done
+			if [ -n "$fixed" ]; then ctx=$fixed; elif [ -n "$a" ]; then ctx="run_$a"; fi
+			[ -n "$s" ] && [ -d "tests/$ctx/tests.$s" ] && d="tests/$ctx/tests.$s"
+			if [ -n "$d" ]; then
+				COMPREPLY=($(compgen -W "$(for f in "$d"/*.gawk "$d"/*.gawk.template "$d"/*.gawk.m4 "$d"/*.gawk.include "$d"/*.gawk.include.m4; do [ -f "$f" ] && printf 'test=%s.gawk\n' "${f##*/}"; done | sed 's/\.gawk\..*\.gawk$/.gawk/; s/\.gawk\.gawk$/.gawk/' | sort -u)" -- "$cur"))
+			else
+				COMPREPLY=()
+			fi
+			;;
 		*=*)
 			local n=${cur%%=*}
 			if [ "$n" = FORCE ] || _cawk_bool_options | grep -qx "$n"; then
@@ -50,7 +74,7 @@ _cawk_complete() {
 			fi
 			;;
 		*)
-			COMPREPLY=($(compgen -W "$(_cawk_targets) audit= supplier= collector= topic= in= out= args= FORCE= CENSOR_LEVEL= $(_cawk_bool_options | sed 's/$/=/')" -- "$cur"))
+			COMPREPLY=($(compgen -W "$(_cawk_targets) audit= supplier= test= confs= tests= collector= topic= in= out= args= FORCE= CENSOR_LEVEL= $(_cawk_bool_options | sed 's/$/=/')" -- "$cur"))
 			[ "${#COMPREPLY[@]}" -eq 1 ] && case ${COMPREPLY[0]} in *=) compopt -o nospace 2>/dev/null ;; esac
 			;;
 	esac

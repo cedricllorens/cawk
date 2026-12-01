@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : global_copp_set.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <copp profile> is set
+# @description : the control plane policing must use a strict or moderate profile, the default (none) leaves the control plane exposed
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : SC-7 | System and Communications Protection | Ensure boundary protection is configured
+# @risk_level : high
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^copp profile (strict|moderate)/ {
+	print_err("global_copp_set.cisco-nxos.gawk",$0,FNR,"high","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("global_copp_set.cisco-nxos.gawk","<copp profile> is not set",0,"high","error");
+}
+
+END {
+}

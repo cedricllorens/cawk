@@ -4,6 +4,8 @@ service timestamps debug datetime msec
 service timestamps log datetime msec
 service password-encryption
 !
+platform qfp utilization monitor load 80
+!
 ip ssh version v2
 !
 hostname conf.test

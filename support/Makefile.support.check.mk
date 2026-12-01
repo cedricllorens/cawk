@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : check, check_update, check_validate and the checkdiff counters (the cawk package self-test)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   check check_analyze check_checkdiff check_database check_debug  \
@@ -16,25 +19,35 @@ check_database: $(NIST_REFERENCE)
 # check_validate : every non-regression suite of validate/ must pass (run.sh exit code)
 check_validate:
 	$(ECHO) "cawk check_validate started ----"
-	@bad=0; for run in validate/*/run.sh; do \
+	@bad=0; n=0; total=$$(ls validate/*/run.sh 2>/dev/null | wc -l); for run in validate/*/run.sh; do \
 		[ -f "$$run" ] || continue; \
-		sh "$$run" > /dev/null 2>&1 || { $(ECHO) "cawk error: $$run failed ----"; bad=1; }; \
+		n=$$((n + 1)); name=$${run#validate/}; name=$${name%/run.sh}; \
+		if env -u FORCE -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u CAWK_RUN_OWNER -u CAWK_LOCK_HELD sh "$$run" > /dev/null 2>&1; then $(ECHO) "cawk validate $$name done ($$n/$$total) ----"; \
+		else $(ECHO) "cawk error: validate $$name failed ($$n/$$total), run sh $$run ----"; bad=1; fi; \
 	done; [ $$bad -eq 0 ] || exit 1
 	$(ECHO) "cawk check_validate done ----"
 
 # check_archive_guard : check removes every archive at its start and end, refuse to run when reports/*/archives hold some (no bypass)
 check_archive_guard:
+	@audits=$$(find -L $(REPORT_PATH) -maxdepth 1 -name 'run_*' -type d 2>/dev/null | sed 's|^$(REPORT_PATH)/run_||' | LC_ALL=C sort | tr '\n' ' '); \
+	if [ -n "$$audits" ]; then \
+		$(ECHO) "cawk warning: named audits exist ($$audits), check is only meant to validate a package version without configured audits ----"; \
+	fi
 	@found=$$(find -H $(REPORT_PATH) -path '*/archives/*' -type f ! -name '.*' 2>/dev/null | head -n 1); \
 	if [ -n "$$found" ]; then \
 		$(ECHO) "cawk error: check removes every archive and $$found exists, save the archives then run $(GMAKE) clean_archive_older ALL_ARCHIVE=yes FORCE=yes (check only validates the cawk package and must not be used in production) ----"; \
 		exit 1; \
 	fi
 
+# check : git checkout dates are arbitrary, so the versioned make targets (NIST working copy, censor_regex) are pinned before use: the runner builds what the developer machine builds
 check: check_archive_guard
+	$(GMAKE) check_system
 	$(GMAKE) clean clean_force FORCE=yes ALL_ARCHIVE=yes
 	[ "$(CHECK_TRACK)" = "yes" ] || $(GMAKE) clean_track FORCE=yes
-	find -H confs -type f -exec touch {} \;
+	find -L confs -type f -exec touch {} +
 	find -H validate/test-sync/source -type f -exec touch {} \;
+	@if [ -f $(NIST_REFERENCE) ]; then cmp -s $(NIST_REFERENCE_SRC) $(NIST_REFERENCE) || { $(ECHO) "cawk error: $(NIST_REFERENCE) differs from $(NIST_REFERENCE_SRC), copy the shipped reference: cp -p $(NIST_REFERENCE_SRC) $(NIST_REFERENCE) ----"; exit 1; }; touch $(NIST_REFERENCE); fi
+	touch $(DATABASE_PATH)/censor/censor_regex.m4
 	$(RM) -f checkdiff/checkdiff.new
 
 	$(GMAKE) catalog_build

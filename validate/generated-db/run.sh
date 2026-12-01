@@ -41,8 +41,9 @@ t() {
 	else fail=$((fail+1)); echo "cawk generated-db case error : $desc"; fi
 }
 
-# dry run: count the rebuild commands planned for a target
-plans() { gmake -n "$@" 2> /dev/null | grep -c "^gmake $REBUILD$"; }
+# dry run: count the rebuild commands planned for a target (the rebuild rule runs under the db lock,
+# so the planned line is the lock-wrapped one: ... && { gmake catalog_build; } — match the sub-make anywhere in the line)
+plans() { gmake -n "$@" 2> /dev/null | grep -cE "gmake $REBUILD([^a-zA-Z_]|$)"; }
 rebuilds() { [ "$(plans "$@")" -ge 1 ]; }
 no_rebuild() { [ "$(plans "$@")" -eq 0 ]; }
 

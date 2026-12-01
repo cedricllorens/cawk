@@ -42,5 +42,23 @@ for v in $(assigns $VARS | gawk '$2 == "?=" { print $1 }' | grep -vxE 'RM|GMAKE'
 	grep -q "\`$v\`" docs/CAWK_OPTIONS.md || nok "option $v is not described in docs/CAWK_OPTIONS.md"
 done
 
+# 4b default of every yes/no option: vars.mk, help vars and docs/CAWK_OPTIONS.md say the same
+helpvars=$(gmake help vars 2>/dev/null)
+for v in $(sed -nE 's/^(export )?([A-Z][A-Z0-9_]*) *\?= *(yes|no)([ \t].*)?$/\2/p' $VARS); do
+	d=$(sed -nE "s/^(export )?$v *\?= *(yes|no)([ \t].*)?$/\2/p" $VARS)
+	h=$(printf '%s\n' "$helpvars" | sed -nE "s/^# $v \((yes|no)\).*/\1/p" | head -1)
+	[ -z "$h" ] || [ "$h" = "$d" ] || nok "$v default is $d in vars.mk but $h in help vars"
+	o=$(sed -nE "s/^\| \`$v\` \| [^|]*\| \`(yes|no)\` \|.*/\1/p" docs/CAWK_OPTIONS.md | head -1)
+	[ -z "$o" ] || [ "$o" = "$d" ] || nok "$v default is $d in vars.mk but $o in docs/CAWK_OPTIONS.md"
+done
+
+# 5 FIND_CONF_SELECT selects regular files and symbolic links
+sel=$(sed -n 's/^FIND_CONF_SELECT[ \t]*=[ \t]*//p' $VARS)
+case $sel in *"-type f"*"-type l"*) ;; *) nok "FIND_CONF_SELECT is <$sel>, expected files and symbolic links (-type f -o -type l)" ;; esac
+
+# 6 no find on the configurations with -type f alone or ! -type d (backup, git and the dereferenced touch of check are the exceptions)
+bad=$(grep -nE 'find .*(CONFIGURATION_|confs)' Makefile support/Makefile.support*.mk support/*.sh | grep -vE 'Makefile.support.(backup|git).mk|find -L (confs|"\$confs") -type f' | grep -E -- '-type f|! -type d' | grep -vF -- '-type l')
+[ -z "$bad" ] || nok "find on configurations without symbolic links (use \$(FIND_CONF_SELECT)): $bad"
+
 [ $fail -eq 0 ] && echo "cawk validate/vars done ----"
 exit $fail

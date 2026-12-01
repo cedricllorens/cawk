@@ -1,0 +1,78 @@
+! Command: show running-config
+! device: sw-dc01 (DCS-7050QX-32S, EOS-4.32.1F)
+!
+! boot system flash:/EOS-4.32.1F.swi
+!
+transceiver qsfp default-mode 4x10G
+!
+service routing protocols model multi-agent
+!
+hostname sw-dc01
+ip domain name dc.example.test
+!
+ntp authentication-key 1 sha1 7 0123456789FAKE
+ntp trusted-key 1
+ntp authenticate
+ntp server 192.0.2.1 key 1
+ntp server 192.0.2.2 key 1
+!
+logging host 192.0.2.10
+logging level all informational
+logging buffered 64000
+!
+aaa authentication login default group tacacs+ local
+aaa authorization exec default group tacacs+ local
+aaa accounting commands all default start-stop group tacacs+
+!
+tacacs-server host 192.0.2.20 key 7 0123456789FAKE
+!
+no enable password
+no aaa root
+!
+username admin privilege 15 role network-admin secret sha512 $6$FAKEsalt$FAKEhashFAKEhashFAKEhashFAKEhashFAKEhash
+!
+snmp-server community FAKEcommunity1 ro SNMP-ACL
+snmp-server host 192.0.2.30 version 3 priv FAKEuser
+!
+spanning-tree mode mstp
+!
+platform sand mdb profile balanced
+!
+lldp run
+!
+management ssh
+   idle-timeout 15
+   cipher aes256-ctr aes256-gcm@openssh.com
+   key-exchange curve25519-sha256
+   mac hmac-sha2-512
+   ip access-group MGMT-SSH in vrf default
+!
+management api http-commands
+   protocol https
+   no shutdown
+!
+ip access-list MGMT-SSH
+   10 permit tcp 192.0.2.0/24 any eq ssh
+   20 deny ip any any log
+!
+interface Ethernet1
+   description server-01
+   switchport mode access
+   switchport access vlan 10
+   storm-control broadcast level 1
+   storm-control multicast level 1
+   spanning-tree portfast
+!
+interface Ethernet2
+   shutdown
+!
+interface Management1
+   ip address 192.0.2.100/24
+!
+ip route vrf default 0.0.0.0/0 192.0.2.254
+!
+banner login
+Authorized access only
+EOF
+!
+end

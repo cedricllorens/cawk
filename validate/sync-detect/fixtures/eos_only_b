@@ -1,0 +1,6 @@
+hostname eos-b-only
+!
+management ssh
+   idle-timeout 15
+!
+end

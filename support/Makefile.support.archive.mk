@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : archive management: archive_*, clean_archive_* (reports archives of repo, run and named audits)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   archive_repo archive_run archive_run_audit

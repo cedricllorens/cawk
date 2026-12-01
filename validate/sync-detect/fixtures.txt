@@ -1,0 +1,34 @@
+# expected_supplier fixture : the sync of validate/sync-detect/fixtures/<fixture> must place it in confs.<expected_supplier>/,
+# "unknown" = not synced (skipped unknown configuration). detection of arista-eos and cisco-nxos needs two regexes (A and B) true
+# in the same conf, one alone is not enough, and a conf true for both suppliers is unknown
+cisco-ios ios_feature_line
+cisco-ios ios_version_paren
+cisco-xe xe_management1
+unknown eos_only_a
+unknown eos_only_b
+unknown nxos_only_a
+unknown nxos_only_b
+unknown eos_and_nxos
+huawei-vrp huawei_crlf
+arista-eos eos_crlf
+cisco-viptela viptela_crlf
+unknown huawei_sysname_only
+unknown junos_system_only
+unknown pf_single_rule
+cisco-xe xe_packages_flash
+cisco-xe xe_packages_bootflash
+cisco-ios ios_boot_flash_image
+iptables-fwcli iptables_save_format
+checkpoint-fwcli checkpoint_mgmt_cli
+6wind-linux wind_nested
+unknown wind_vrf_only
+cisco-ios ios_platform_qos
+cisco-xe xe_platform_qfp
+unknown h3c_sysname_hash
+huawei-vrp huawei_user_interface
+paloalto-panos pan_set_format
+juniper-junos junos_set_format
+unknown iptables_comment
+nokia-sros nokia_configure_block
+unknown nokia_configure_only
+cisco-xr xr_config_version

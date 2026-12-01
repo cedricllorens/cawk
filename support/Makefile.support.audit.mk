@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : audit lifecycle: create_audit, delete_audit, list_audit, status, check_audit (early audit= validation)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   create_audit delete_audit list_audit check_audit status
@@ -16,6 +19,7 @@ check_audit:
 	fi
 
 create_audit:
+	@case "$(audit)" in repo|run) $(ECHO) "cawk error: audit name <$(audit)> is reserved (it is the tag of the contexts repo and run), choose another name ----"; exit 1;; esac
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 		exit 1; \
@@ -56,7 +60,8 @@ endif
 	$(ECHO) "cawk create_audit $(audit) done ----"
 
 delete_audit:
-	if [ -z "$(audit)" ]; then \
+	@if [ "$(FORCE)" = "yes" ] && [ -n "$(audit)" ]; then $(call cawk_run_guard,run_$(audit)); fi
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 		exit 1; \
 	elif [ "$(FORCE)" != "yes" ]; then \
@@ -84,10 +89,15 @@ delete_audit:
 		$(RM) -f -r "$(TESTS_PATH)/run_$(audit)/tests.$(supplier).psirt"; \
 		$(RM) -f -r "$(CONFS_PATH)/run_$(audit)/confs.$(supplier)"; \
 		$(RM) -f "$(EXCEPTION_PATH)/run_$(audit)/exceptions.$(supplier).m4"; \
-	fi
-	$(GMAKE) catalog_build_audit audit=$(audit)
-	$(GMAKE) exceptions_build
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(GMAKE) catalog_build_audit audit=$(audit); }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(GMAKE) exceptions_build; }
+
+	@if [ -z "$(supplier)" ]; then $(GMAKE) clean_tmp_audit audit=$(audit); fi
 	$(ECHO) "cawk delete_audit $(audit) done ----"
+
 
 list_audit:
 	$(RUN_DIRS_FIND)

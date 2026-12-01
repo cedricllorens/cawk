@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : report viewing targets (view_repo, view_run, view_run_error...)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   view_repo view_repo_error view_run view_run_error

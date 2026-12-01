@@ -1,0 +1,9 @@
+!
+version 15.2
+boot system flash:c2900-universalk9-mz.SPA.152-4.M10.bin
+hostname ios-r3
+!
+line vty 0 4
+ transport input ssh
+!
+end

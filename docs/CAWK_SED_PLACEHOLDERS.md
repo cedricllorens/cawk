@@ -1,3 +1,5 @@
+<p align="left"><img src="logo/logo-cawk.svg" width="200" alt="cawk"></p>
+
 # cawk placeholders (%SED_*)
 
 Reference split from [CLAUDE.md](../CLAUDE.md).

@@ -4,12 +4,27 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : config synchronization: sync_run*, sync_teststoconfs_run, sync_exceptionstoconfs_run (supplier detection of every conf)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
-	sync_exceptionstoconfs_run sync_exceptionstoconfs_run_audit sync_psirt sync_run  \
+	detect_conf sync_exceptionstoconfs_run sync_exceptionstoconfs_run_audit sync_psirt sync_run  \
 	sync_run_audit sync_teststoconfs_run sync_teststoconfs_run_audit
 
-sync_run: clean_tmp tests_target_common database_target_sh
+# detect_conf in=FILE : supplier detected by the sync for one configuration and the evidence (line or regexes found), nothing is synced
+detect_conf: tests_target_common $(COMMON_PATH)/sync_cawk_conf.gawk
+	@if [ -z "$(strip $(in))" ]; then \
+		$(ECHO) "cawk error: detect_conf needs in=PATH_FILE (usage: $(GMAKE) detect_conf in=confs/repo/confs.cisco-ios/conf_0) ----"; \
+		exit 1; \
+	fi
+	@if [ ! -f "$(strip $(in))" ]; then \
+		$(ECHO) "cawk error: $(strip $(in)) is not a file ----"; \
+		exit 1; \
+	fi
+	@$(COMMON_PATH)/sync_cawk_conf.gawk detect_conf "$(strip $(in))" || { $(ECHO) "cawk error: detect_conf failed for $(strip $(in)) ----"; exit 1; }
+
+sync_run: $(if $(strip $(audit)),clean_tmp_audit,clean_tmp_run) tests_target_common database_target_sh
 ifeq ($(strip $(audit)),)
 	$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"
 	exit 1

@@ -1,3 +1,5 @@
+<p align="left"><img src="logo/logo-cawk.svg" width="200" alt="cawk"></p>
+
 # cawk database formats
 
 Reference split from [CLAUDE.md](../CLAUDE.md).
@@ -206,9 +208,9 @@ censor_ignore(`community +[^ ]+')
 
 `confs.<supplier>.censored`, `logs/<context>.censored` and `reports/<context>.censored` directories are generated (rebuilt at each run) and ignored by `catalog_*` and `gitcheck`.
 
-`common/censor.gawk` with `CENSOR_CSV=yes` (used by `SECRETSCAN=yes`) censors cawk csv reports: only the error_line (fields 3 to NF-3, it may hold `;`) goes through `censor_apply()`, `X.csv` is written into `X.censored.csv`.
+`common/censor.gawk` with `CENSOR_CSV=yes` (used by `SECRETSCAN=yes`) censors cawk csv reports: only the error_line (fields 3 to NF-3, it may hold `;`) goes through `censor_apply()`, its result loses any `;`, CR and LF so the line keeps its 6 columns, the 5 other columns are copied and checked identical, a line with fewer than 6 fields stops the censorship (`cawk error: censor: ...`), `X.csv` is written into `X.censored.csv`.
 
-`common/censor.gawk` runs in two modes: `censor` (default) writes the censored copy into `CENSOR_OUT_DIR` (one output file per input file, same name) or into the single file `CENSOR_OUT_FILE` (`gmake censor_file in= out=`, `gmake censor_stdout in=`), and `check` (`CENSOR_MODE=check`, `gmake censor_check in=`) writes nothing and exits 1 when a line would still be censored — the guard run before sharing a file or a censored directory.
+`common/censor.gawk` runs in two modes: `censor` (default) writes the censored copy into `CENSOR_OUT_DIR` (one output file per input file, same name) or into the single file `CENSOR_OUT_FILE` (`gmake censor_file in= out=`, `gmake censor_stdout in=`: with `CENSOR_OUT_FILE=/dev/stdout` several input files are concatenated, and `CENSOR_HEADER=yes`, set by `censor_stdout in=<dir>`, writes one `cawk censor_stdout <file> ----` line on the standard error before each file), and `check` (`CENSOR_MODE=check`, `gmake censor_check in=`) writes nothing and exits 1 when a line would still be censored — the guard run before sharing a file or a censored directory.
 
 ### Managing Database Entries
 

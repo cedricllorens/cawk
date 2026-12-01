@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : database entry management (database_*_add, _update, _del, _view of the flat files of database/)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   database_email_add database_email_del database_email_update database_postaudit_add  \
@@ -161,7 +164,7 @@ database_view_postaudit:
 	$(ECHO) "cawk database_view_postaudit done ----"
 
 database_sync_add:
-	touch $(DATABASE_PATH)/db_sync.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_sync.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; exit 1; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -183,12 +186,15 @@ database_sync_add:
 	else \
 		$(ECHO) "$(audit) $(dir) $(regexinventory) $(scope) $(regexos) $(regexpathexclude) $(regexinventoryexclude)" >> $(DATABASE_PATH)/db_sync.txt; \
 		if [ "$(scope)" != "none" ] && [ ! -e "$(scope)" ]; then mkdir -p "$$(dirname "$(scope)")" && : > "$(scope)" && $(ECHO) "cawk empty scope file $(scope) created (an empty scope file is no scope: every device is synced) ----"; fi; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_sync.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_sync.txt); }
+
 	$(ECHO) "cawk database_sync_add done ----"
 
+
 database_sync_update:
-	touch $(DATABASE_PATH)/db_sync.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_sync.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -210,12 +216,15 @@ database_sync_update:
 		sed -i "/^$(audit) /d" $(DATABASE_PATH)/db_sync.txt; \
 		$(ECHO) "$(audit) $(dir) $(regexinventory) $(scope) $(regexos) $(regexpathexclude) $(regexinventoryexclude)" >> $(DATABASE_PATH)/db_sync.txt; \
 		if [ "$(scope)" != "none" ] && [ ! -e "$(scope)" ]; then mkdir -p "$$(dirname "$(scope)")" && : > "$(scope)" && $(ECHO) "cawk empty scope file $(scope) created (an empty scope file is no scope: every device is synced) ----"; fi; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_sync.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_sync.txt); }
+
 	$(ECHO) "cawk database_sync_update done ----"
 
+
 database_sync_del:
-	touch $(DATABASE_PATH)/db_sync.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_sync.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -223,12 +232,15 @@ database_sync_del:
 	else \
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_sync.txt"; \
 		sed -i "/^$(audit) /d" $(DATABASE_PATH)/db_sync.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_sync.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_sync.txt); }
+
 	$(ECHO) "cawk database_sync_del done ----"
 
+
 database_postaudit_add:
-	touch $(DATABASE_PATH)/db_postaudit.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_postaudit.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; exit 1; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -238,12 +250,15 @@ database_postaudit_add:
 	else \
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_postaudit.txt"; \
 		$(ECHO) "$(audit)" >> $(DATABASE_PATH)/db_postaudit.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt); }
+
 	$(ECHO) "cawk database_postaudit_add done ----"
 
+
 database_postaudit_update:
-	touch $(DATABASE_PATH)/db_postaudit.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_postaudit.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -252,12 +267,15 @@ database_postaudit_update:
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_postaudit.txt"; \
 		sed -i "/^$(audit)$$/d" $(DATABASE_PATH)/db_postaudit.txt; \
 		$(ECHO) "$(audit)" >> $(DATABASE_PATH)/db_postaudit.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt); }
+
 	$(ECHO) "cawk database_postaudit_update done ----"
 
+
 database_postaudit_del:
-	touch $(DATABASE_PATH)/db_postaudit.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_postaudit.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -265,12 +283,15 @@ database_postaudit_del:
 	else \
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_postaudit.txt"; \
 		sed -i "/^$(audit)$$/d" $(DATABASE_PATH)/db_postaudit.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt); }
+
 	$(ECHO) "cawk database_postaudit_del done ----"
 
+
 database_email_add:
-	touch $(DATABASE_PATH)/db_email.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_email.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; exit 1; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -284,12 +305,15 @@ database_email_add:
 		if [ -z "$$cc" ]; then cc=none; fi; \
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_email.txt"; \
 		$(ECHO) "$(audit) $(dst) $$cc" >> $(DATABASE_PATH)/db_email.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_email.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_email.txt); }
+
 	$(ECHO) "cawk database_email_add done ----"
 
+
 database_email_update:
-	touch $(DATABASE_PATH)/db_email.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_email.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
@@ -302,17 +326,26 @@ database_email_update:
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_email.txt"; \
 		sed -i "/^$(audit) /d" $(DATABASE_PATH)/db_email.txt; \
 		$(ECHO) "$(audit) $(dst) $$cc" >> $(DATABASE_PATH)/db_email.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_email.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_email.txt); }
+
 	$(ECHO) "cawk database_email_update done ----"
 
+
 database_email_del:
-	touch $(DATABASE_PATH)/db_email.txt
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_email.txt; }
+
 ifeq ($(strip $(audit)),)
-	$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; }
+
 else
-	$(ECHO) "cawk update $(DATABASE_PATH)/db_email.txt"
-	sed -i "/^${audit} /d" $(DATABASE_PATH)/db_email.txt
-	$(call sort_database_file,$(DATABASE_PATH)/db_email.txt)
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(ECHO) "cawk update $(DATABASE_PATH)/db_email.txt"; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { sed -i "/^${audit} /d" $(DATABASE_PATH)/db_email.txt; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_email.txt); }
+
 endif
 	$(ECHO) "cawk database_email_del done ----"
+

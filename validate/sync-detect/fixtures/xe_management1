@@ -1,0 +1,12 @@
+!
+version 16.9
+boot system flash bootflash:packages.conf
+hostname xe-r1
+!
+interface Management1
+ ip address 192.0.2.50 255.255.255.0
+!
+line vty 0 4
+ transport input ssh
+!
+end

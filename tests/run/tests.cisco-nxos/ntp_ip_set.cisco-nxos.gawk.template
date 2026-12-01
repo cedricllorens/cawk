@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : ntp_ip_set.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <ntp server> is set
+# @description : time synchronization with an authoritative source is required for the logs and the certificates
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : AU-8(1) | Audit and Accountability | Ensure time synchronization with authoritative source is configured
+# @risk_level : high
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^ntp server / {
+	print_err("ntp_ip_set.cisco-nxos.gawk",$0,FNR,"high","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("ntp_ip_set.cisco-nxos.gawk","<ntp server> is not set",0,"high","error");
+}
+
+END {
+}

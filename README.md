@@ -26,6 +26,14 @@ All developers and AIs can help to build new tests because Cawk relies on well-k
 making development and maintenance easier. cawk is now managed by Claude Code, enabling efficient
 development workflows and AI-assisted enhancements while maintaining code quality and consistency.
 
+cawk organizes all tests, configurations, and exceptions by supplier (network platform). Current scope: 18 suppliers in three domains.
+
+| Domain | Suppliers | Typical use |
+|---|---|---|
+| **Data centers** | `arista-eos`, `cisco-nxos` | Ethernet switching of the data center (leaf, spine, border leaf): management plane, `feature`, eAPI / NX-API, storm-control, VXLAN |
+| **Operator / ISP** | `cisco-ios`, `cisco-xr`, `cisco-xe`, `cisco-cedge`, `cisco-viptela`, `cisco-sdnios`, `juniper-junos`, `huawei-vrp`, `nokia-sros`, `6wind-linux`, `ekinops-oneos` | routing, WAN, access, SD-WAN and CPE of an operator or an enterprise network |
+| **Security** | `fortinet-fortios`, `paloalto-panos`, `checkpoint-fwcli`, `packetfilter-fwcli`, `iptables-fwcli` | firewalls and packet filters |
+
 You can work with two predefined assessments <repo> and <run> included in the cawk package, but
 you can create/delete as many different assessments as you want <run_{audit_name}> based on 
 your own different networks or customers.
@@ -42,6 +50,15 @@ gmake status audit=client1                       # where it stands, and the next
 ```
 
 Lost? `gmake help` lists the sections, `gmake help topic=WORD` searches a word, `source support/cawk-completion.bash` completes in bash.
+
+Documentation index: [docs/README.md](docs/README.md). A word you do not know: [glossary](docs/CAWK_GLOSSARY.md). A `cawk error:` or an empty report: [troubleshooting](docs/CAWK_TROUBLESHOOTING.md). Writing a test: [tutorial](docs/CAWK_WRITING_TESTS.md).
+
+## contents
+
+- Use it: [workflow](#cawk-workflow) · [installation](#cawk-installation) · [first use](#cawk-first-use) · [gmake targets](#cawk-gmake-targets) · [parallel](#cawk-gmake-parallel) · [directories](#cawk-directories)
+- Read the results: [risk level and status code](#cawk-risk-level--status-code) · [assessment format](#cawk-assessment-format) · [security key indicators](#cawk-security-key-indicators) · [compliance framework indicators](#cawk-compliance-framework-indicators) · [rules cube](#cawk-acl_configconsistency_set--the-rules-cube) · [psirt tests](#cawk-psirt-tests)
+- Configure: [variables](#cawk-configuration-variables) · [databases](#cawk-databases) · [sync](#cawk-sync-auditaudit_name-assessment) · [collect](#cawk-collect-auditaudit_name-assessment) · [email](#cawk-email-auditaudit_name-assessment) · [postaudit](#cawk-postaudit-auditaudit_name-assessment) · [backup/restore](#cawk-backuprestore-auditaudit_name-assessment) · [catalog](#cawk-catalog-targets) · [censor](#cawk-censor)
+- Maintain: [check](#cawk-check) · [Makefile](#cawk-makefile) · [version migration](#cawk-version-migration) · [docker](#cawk-docker) · [test metadata tags](#test-metadata-tags-reference) · [contributing](#contributing-to-cawk)
 
 # cawk workflow
 
@@ -229,7 +246,7 @@ type, WHERE the result lands and how to CHECK it worked.
 
 	WHAT   : keeps only the tests and exceptions of the suppliers that have at least one conf in the audit.
 	         the others are not deleted: their folder is renamed zz.sync.save.<name> (audit trail).
-	WHY    : you do not want to run 16 suppliers of tests when your network only holds 3 of them, and the
+	WHY    : you do not want to run 18 suppliers of tests when your network only holds 3 of them, and the
 	         report should only talk about what you have.
 	THE DRAWING (this audit holds confs of 2 suppliers only):
 
@@ -285,7 +302,7 @@ type, WHERE the result lands and how to CHECK it worked.
 	           CATALOG_BUILD=yes   rebuilds the test catalog (db_info.txt) before the assessment (default no)
 	           TMP_ASSESSMENT_FILES=no   keeps the intermediate assessment files (default yes: removed after reporting)
 	           ARCHIVE_OLDER_DAYS=N   clean_archive_* removes the archives older than N days (default 120, N >= 30 else FORCE=yes); ALL_ARCHIVE=yes FORCE=yes removes them all
-	           gmake check is refused, without bypass, when reports/*/archives hold archives (check removes every archive: save them, then clean_archive_* ALL_ARCHIVE=yes FORCE=yes; check only validates the cawk package and must not be used in production)
+	           gmake check is refused, without bypass, when reports/*/archives hold archives (check removes every archive: save them, then clean_archive_* ALL_ARCHIVE=yes FORCE=yes; check only validates the cawk package and must not be used in production) ; a cawk warning shows when named audits exist (check is only meant to validate a package version without configured audits)
 	WHERE  : reports/run_client1/ (previous reports are archived in reports/run_client1/archives/)
 	CHECK  : the command ends without "cawk error"; the reports files exist.
 
@@ -338,7 +355,7 @@ type, WHERE the result lands and how to CHECK it worked.
 	            copy into reports/run_client1.censored, gmake censor_logs_run audit=client1 the same for the
 	            logs ; gmake censor_check in=<file or dir> fails while a secret is still there (the guard before
 	            sharing), gmake censor_file in=<file> out=<file> censors one file into one file and
-	            gmake censor_stdout in=<file> to the standard output.
+	            gmake censor_stdout in=<file or dir> to the standard output.
 	- backup  : gmake backup_run audit=client1   -> backup/run_audit_client1_<date>.tar.gz (tests, exceptions, confs,
 	            reports of the audit). restore with gmake restore_run audit=client1 file=<the backup>.
 	- clean   : gmake clean_report_run audit=client1 removes the reports, gmake clean_archive_run audit=client1
@@ -382,7 +399,7 @@ type, WHERE the result lands and how to CHECK it worked.
 
 # cawk check
 
-Before installing the application, extract it to a temporary directory and launch <gmake check>.
+Before installing the application, extract it to a temporary directory and launch <gmake check> (check cleans the reports, the logs and the archives of every context: never in production).
 A full set of tests will be performed and a hash computed to ensure the distribution has not been
 altered
 
@@ -392,14 +409,17 @@ altered
 
 jump to a specific directory and extract cawk, cd to cawk root directory and execute the <gmake> 
 command in order to have help on the cawk gmake targets: it lists the help sections
-(info, main, assessment, sync, collect, tests, exceptions, checks, view, email, postaudit, backup, database,
-catalog, roles, git, censor, vars), <gmake help SECTION> prints the targets of one section (e.g. <gmake help sync>,
-the section of the check targets is <checks>), <gmake help all> prints every section.
+(info, main, cleanup, assessment, sync, collect, tests, exceptions, checks, view, email, postaudit, backup, database,
+catalog, roles, git, censor, vars, locks), <gmake help SECTION> prints the targets of one section (e.g. <gmake help sync>,
+the section of the check targets is <checks>, of the clean targets <cleanup>), <gmake help all> prints every section.
+Every section is framed by = rules and split into subsections (-- title ---), every help line holds at most HELP_WIDTH (115) characters.
 An unknown audit (audit=NAME not created by create_audit) fails at once with an explicit error and the command to run.
 An unknown target gives an explicit error with the similar targets (substring or a typo away, e.g. <check_rn> suggests <check_run>).
 <gmake help topic=WORD> prints every help line holding WORD (e.g. <gmake help topic=censor_file>, <gmake help topic=HTML>); a bare
 <gmake help WORD> only accepts a section name, so that it never builds a target by mistake.
 <gmake> prints a quick start (create_audit, sync_run, check_run, censor_report_run, status) under the list of the sections.
+
+Once installed, run <gmake system> from the cawk root directory to check the toolchain of the machine: the required GNU tools (gawk, gmake, m4), the support tools (sed, find, grep, diff, cat, wc, sort, mktemp, sha512sum) and the optional ones (tar, gzip, mutt). The last line must be <cawk system result : OK, cawk is ready to use>; on NOK a <cawk error: ...> line is printed (the command always exits 0), and every missing support or optional tool is a <cawk warning: ...> line: the recipes using it will fail or skip the feature (e.g. mutt for email_send). check_repo and check_run run the same check silently as a prerequisite (the check_system target): on NOK only that <cawk error: ...> line shows.
 
 ### tab completion (bash)
 
@@ -465,6 +485,8 @@ enhanced performances for a huge set of files.
 
 after install, cd to the cawk root directory, execute:
 
+	- gmake system : check the toolchain of the machine, the result must be OK (a NOK prints a cawk error: line; check_repo and check_run run the same check silently as a prerequisite)
+
 	- gmake version : provide the cawk version release
 	
 	- gmake : provide all cawk gmake targets
@@ -474,6 +496,19 @@ after install, cd to the cawk root directory, execute:
 
 	- gmake clean check_run view_run : it applies the test run to conf run and 
 	see results, you may check reports/run assessment files
+
+	- gmake check_test_repo supplier=cisco-ios test=aaa_user_notset.cisco-ios.gawk : run one test
+	on every conf of one supplier of repo (check_test_run: same in run; supplier= and test= only;
+	check_test audit=AUDIT_NAME: same in a named audit, audit= mandatory)
+
+	- gmake check_confs confs=/srv/backup/routers : run every standard test of tests/repo on confs
+	taken anywhere, read in place: confs= is mandatory (no default) and is a file, a directory, or a
+	regex starting with an existing directory (confs='/srv/backup/(paris|lyon)/core-.*' searches
+	/srv/backup); the supplier of each file is detected like the sync (supplier= forces it), the
+	files without supplier and the crlf confs are set aside with a cawk warning; tests=run or
+	audit=AUDIT_NAME take the tests of tests/run or tests/run_AUDIT_NAME; the report is printed,
+	out=FILE.csv also writes the results (censored unless SECRETSCAN=no); no psirt, no exception,
+	nothing written in reports/ or database/
 
 	-- audit=AUDIT_NAME assessment --
 
@@ -524,6 +559,9 @@ cawk has the following core directories:
 
 - checkdiff : contains a cawk compliance print to compare when running <gmake check>, 
 to be launched only after the first installation
+
+- tmp : temporary files of the assessments, of <gmake check> and of the completion: the directory stays in the cawk package
+(only tmp/.gitkeep is versioned), its content is generated and never versioned
 
 - RULE database/ versus common/ : database/ is for the USER (his data and the scripts or rules he edits: saved by backup_run*,
 restored by restore_run*, never rewritten by a new cawk version) ; common/ is for the cawk SYSTEM (code and reference files shipped
@@ -587,9 +625,17 @@ use of the internal inventory
 
 ## Supported Suppliers
 
-cawk organizes all tests, configurations, and exceptions by supplier (network platform). Current scope:
+cawk organizes all tests, configurations, and exceptions by supplier (network platform). Current scope: 18 suppliers in three domains.
 
-`cisco-ios`, `cisco-xr`, `cisco-xe`, `cisco-cedge`, `cisco-viptela`, `cisco-sdnios`, `juniper-junos`, `huawei-vrp`, `fortinet-fortios`, `nokia-sros`, `paloalto-panos`, `checkpoint-fwcli`, `packetfilter-fwcli`, `iptables-fwcli`, `6wind-linux`, `ekinops-oneos`
+| Domain | Suppliers | Typical use |
+|---|---|---|
+| **Data centers** | `arista-eos`, `cisco-nxos` | Ethernet switching of the data center (leaf, spine, border leaf): management plane, `feature`, eAPI / NX-API, storm-control, VXLAN |
+| **Operator / ISP** | `cisco-ios`, `cisco-xr`, `cisco-xe`, `cisco-cedge`, `cisco-viptela`, `cisco-sdnios`, `juniper-junos`, `huawei-vrp`, `nokia-sros`, `6wind-linux`, `ekinops-oneos` | routing, WAN, access, SD-WAN and CPE of an operator or an enterprise network |
+| **Security** | `fortinet-fortios`, `paloalto-panos`, `checkpoint-fwcli`, `packetfilter-fwcli`, `iptables-fwcli` | firewalls and packet filters |
+
+The domain organizes this documentation only: the sync, the tests and `supplier=` work per supplier whatever the domain. To audit a data center alone: `regexos='(arista-eos|cisco-nxos)'` in the sync database, or `supplier=arista-eos` on a check.
+
+NX-OS syntax changes between trains (7.x, 9.3, 10.x: e.g. the `ssh ciphers|kexalgos|macs|keytypes` options of 10.4, DSA SSH commands deprecated in 10.6): the corpus `confs/repo/confs.cisco-nxos/` holds one conf per train (7.x, 9.3, 10.2, 10.4, 10.6). The tests of the `feature`, `snmp`, `aaa`, `ntp`, `logging` and interface statements apply to every train; `ssh_ciphers_set` applies from 10.4 (the `ssh ciphers` command does not exist before), `ssh_keyweak_notset` flags the DSA keys deprecated in 10.6.
 
 Each supplier is organized in per-directory format:
 - `tests/repo/tests.cisco-ios/` — Tests for Cisco IOS
@@ -707,15 +753,15 @@ Refer to docs/CAWK_CODE_RULES.md section **"Configuration Variables: Make ↔ Sh
 
 The csv reports hold the configuration line of every finding (the `error_line` column), so they can hold secrets. With **SECRETSCAN=yes** the final reports are censored at the end of `check_repo`/`check_run` with the regexes of `database/censor/censor_regex.m4` (level `CENSOR_LEVEL`, `internal` by default):
 
-1. every `assessment.*.csv` is rewritten into `assessment.*.censored.csv`, only the `error_line` column is censored, the 6 columns of the format are kept
+1. every `assessment.*.csv` is rewritten into `assessment.*.censored.csv`, only the `error_line` column is censored (the result cannot hold `;` or an end of line), the 6 columns of the format are kept and checked, a line with fewer than 6 columns stops the censorship; the originals are removed only when each censored csv has the same number of lines and 6 columns on every line
 2. the original `assessment.*.csv` are removed
 3. the timeline (`assessment.all.*.timeline.censored.csv`) and json (`assessment.all.*.censored.json`) reports are built from the censored csv; `view_*` and the email export read them too
 4. `assessment.all.summary.txt`, `.json` and `.html` only hold counters and are unchanged
 
-`SECRETSCAN=no` (default) leaves the reports as they are. The `check_repo`/`check_run` output tells whether the filter is activated.
+`SECRETSCAN=yes` is the default; `SECRETSCAN=no` leaves the reports as they are. The `check_repo`/`check_run` output tells whether the filter is activated.
 
 ```bash
-gmake check_run audit=AUDIT_NAME SECRETSCAN=yes
+gmake check_run audit=AUDIT_NAME SECRETSCAN=no
 ```
 
 ## CRLF Concept
@@ -1471,7 +1517,8 @@ cawk provides catalog targets to build and display comprehensive test metadata c
 	  confs directory are skipped, with supplier= a missing confs.<supplier> directory is an error)
 
 	- gmake censor_file in=PATH_FILE out=PATH_FILE_OUT : censor one file into one file (out must differ from in)
-	  gmake censor_stdout in=PATH_FILE : censor one file to the standard output
+	  gmake censor_stdout in=PATH_FILE_OR_DIR : censor one file, or the files of a directory (first level,
+	  sorted, one header per file on the standard error), to the standard output
 	  gmake censor_check in=PATH_FILE_OR_DIR : fail (exit 1) while a text the regexes would censor is still
 	  there, the guard run before sharing a file or a censored directory
 

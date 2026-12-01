@@ -20,7 +20,8 @@
 # Function: check_config_type
 # Purpose:  Analyze configuration file content to determine device type
 # Input:    filename - path to configuration file to analyze
-# Output:   string - device type (cisco_xe, cisco_ios, cisco_cedge, etc.)
+# Output:   string - device type (cisco_xe, cisco_ios, cisco_cedge, arista_eos, cisco_nxos, etc.)
+#           a regex unique to one vendor decides alone; a weak or shared one needs a second (A and B, decided after the loop)
 # Logic:    - Immediate return for unique/specific device signatures
 #           - Accumulate markers for ambiguous cisco family (xe/cedge/ios)
 #           - Decision priority: cedge > xe > ios
@@ -42,20 +43,42 @@ function check_config_type(filename) {
     has_cedge_markers = 0;
     # Variable to detect cisco-ios marker
     has_ios_markers = 0;
+    # Regexes A and B of arista-eos and cisco-nxos (both needed)
+    eos_a = 0; eos_b = 0; nxos_a = 0; nxos_b = 0;
+    # Weak single-line signatures needing a confirmation: huawei-vrp (A, B), juniper-junos (A, B), packetfilter-fwcli (2 lines)
+    hw_a = 0; hw_b = 0; jn_a = 0; jn_b = 0; pf_n = 0; nk_a = 0; nk_b = 0;
     # Variable to detect cisco-sdnios marker
     has_sdnios_markers = 0;
+    # Evidence of the decision (line or regexes found), printed by gmake detect_conf
+    detect_why = "";
 
     while ((getline line < filename) > 0) {
+
+        # windows CRLF: a regex ending with $ must still match
+        sub(/\r$/, "", line);
+
+        # --------------------------------------------------
+
+        # arista-eos and cisco-nxos: two regexes (A identity, B structure) must both be found, one alone is not enough
+        # (a single line such as "feature x" or "version 15.2(4)" is found in other cisco confs); decided after the loop,
+        # before the cisco family (an EOS "platform" line is not a cisco-xe marker, an NX-OS conf holds "line vty")
+        if (line ~ /^! device: .+ \(DCS-[0-9A-Za-z-]+, EOS-[0-9]/ || line ~ /^service routing protocols model /) { eos_a = 1; eos_a_why = line; }
+        if (line ~ /^(management (api|ssh|telnet|console|security)|interface Management[0-9]|daemon )/) { eos_b = 1; eos_b_why = line; }
+        if (line ~ /^version [0-9]+\.[0-9]+\([0-9A-Za-z]+\)/ || line ~ /^!Command: show running-config/) { nxos_a = 1; nxos_a_why = line; }
+        if (line ~ /^(feature |vrf context management$|vdc )/) { nxos_b = 1; nxos_b_why = line; }
 
         # --------------------------------------------------
 
         # ekinops-oneos
-        if (line ~ /^bind .* acl .*$/) { close(filename); return "ekinops_oneos"; }
+        if (line ~ /^bind [^ ]+ acl [^ ]+/) { close(filename); detect_why = line; return "ekinops_oneos"; }
   
         # --------------------------------------------------
         
         # cisco-xe
-        if (line ~ /^boot system flash bootflash:/ || line ~ /^diagnostic bootup level/ || line ~ /^platform/) { 
+        # strong markers only: boot system flash bootflash:<image> on ISR 4000, boot system flash:|bootflash:packages.conf on the install mode,
+        # platform qfp|console|hardware; a classic IOS "boot system flash:<image>.bin", "diagnostic bootup level" (Catalyst 6500/7600)
+        # and "platform qos|ip ..." are not xe markers
+        if (line ~ /^boot system flash bootflash:/ || line ~ /^boot system (flash )?(bootflash|flash):\/?packages\.conf/ || line ~ /^platform (qfp|console|hardware)/) {
             has_xe_markers = 1;
         }
 
@@ -73,73 +96,99 @@ function check_config_type(filename) {
         if (line ~ /^line vty/) { has_ios_markers = 1; }
 
         # cisco-xr
-        if (line ~ / IOS XR Configuration /)  { close(filename); return "cisco_xr"; }
+        if (line ~ /IOS XR Config(uration)?/)  { close(filename); detect_why = line; return "cisco_xr"; }
 
         # cisco-viptela
         if (line ~ /^system$/) { viptela = 1; }
-        if (line ~ /^vpn 0$/) { if ( viptela == 1 ) { close(filename); return "cisco_viptela"; } }
+        if (line ~ /^vpn 0$/) { if ( viptela == 1 ) { close(filename); detect_why = line; return "cisco_viptela"; } }
 
         # --------------------------------------------------
 
-        # juniper-junos
-        if (line ~ /^system {/) { close(filename); return "juniper_junos"; }
+        # juniper-junos: "system {" (A) and a top level block of junos (B), decided after the loop
+        if (line ~ /^(system {|set system )/) { jn_a = 1; jn_a_why = line; }
+        if (line ~ /^(interfaces|protocols|routing-options|policy-options|firewall|chassis) {/ || line ~ /^set (interfaces|protocols|routing-options|policy-options|firewall|chassis) /) { jn_b = 1; jn_b_why = line; }
 
         # --------------------------------------------------
 
         # paloalto-panos
-        if (line ~ /^deviceconfig/ || line ~ /^mgt-config/) { close(filename); return "paloalto_panos"; }
+        if (line ~ /^deviceconfig/ || line ~ /^mgt-config/ || line ~ /^set (deviceconfig|mgt-config) / || line ~ /^[ \t]*<(deviceconfig|mgt-config)>/) { close(filename); detect_why = line; return "paloalto_panos"; }
 
         # --------------------------------------------------
 
         # nokia-sros
-        if (line ~ /^# TiMOS-/ || line ~ /^configure router/) { close(filename); return "nokia_sros"; }
+        if (line ~ /^# TiMOS-/ || line ~ /^configure router/) { close(filename); detect_why = line; return "nokia_sros"; }
+        # nokia-sros without banner: "configure" alone (A) and a first level block indented by 4 spaces (B), decided after the loop
+        if (line ~ /^configure$/) { nk_a = 1; nk_a_why = line; }
+        if (line ~ /^    (router|system|port|service|card|log|filter|qos|sdp|lag)( |$)/) { nk_b = 1; nk_b_why = line; }
 
         # --------------------------------------------------
 
-        # packetfilter-fwcli 
-        if (line ~ /^pass / || line ~ /^block /) { close(filename); return "packetfilter_fwcli"; }
+        # packetfilter-fwcli: at least two "pass" or "block" rules, decided after the loop
+        if (line ~ /^(pass|block) /) { pf_n++; pf_why = line; }
 
         # --------------------------------------------------
 
         # iptables-fwcli 
-        if (line ~ /iptables -A INPUT/) { close(filename); return "iptables_fwcli"; }
+        # (a script "iptables -A INPUT ..." or the iptables-save output "-A INPUT ...")
+        if (line ~ /^[ \t]*[^# \t]*iptables( -t [a-z]+)? -A INPUT/ || line ~ /^-A INPUT /) { close(filename); detect_why = line; return "iptables_fwcli"; }
 
 	    # --------------------------------------------------
 
         # checkpoint-fwcli 
-        if (line ~ /^add access-rule/) { close(filename); return "checkpoint_fwcli"; }
+        # (the api command alone, or run through mgmt_cli)
+        if (line ~ /^(mgmt_cli )?add access-rule/) { close(filename); detect_why = line; return "checkpoint_fwcli"; }
 
         # --------------------------------------------------
 
-        # huawei-vrp
-        if (line ~ /^sysname /) { close(filename); return "huawei_vrp"; }
+        # huawei-vrp: "sysname" (A) and a huawei only line (B: user-interface, interface Vlanif, return; "#" alone is also in H3C), decided after the loop
+        if (line ~ /^sysname /) { hw_a = 1; hw_a_why = line; }
+        if (line ~ /^(user-interface (vty|con)|interface Vlanif|return$)/) { hw_b = 1; hw_b_why = line; }
 
         # --------------------------------------------------
 
         # fortinet-fortios
-        if (line ~ /^config system global$/ || line ~ /^config firewall/) { close(filename); return "fortinet_fortios"; }
+        if (line ~ /^config system global$/ || line ~ /^config firewall/) { close(filename); detect_why = line; return "fortinet_fortios"; }
 
         # --------------------------------------------------
 
         # 6wind
         if (line ~ /^vrf main$/) { wind = 1; }
-        if (line ~ /^routing$/) { if ( wind == 1 ) { close(filename); return "6wind_linux"; } }
+        # B: a block nested (indented) under "vrf main"
+        if (line ~ /^[ \t]+(routing|ssh-server|netconf-server|logging|ntp|snmp)$/) { if ( wind == 1 ) { close(filename); detect_why = line; return "6wind_linux"; } }
     }
     close(filename)
 
+    # suppliers decided by confirmation (two regexes A and B found, or two lines for packetfilter-fwcli):
+    # exactly one supplier is retained, a conf true for several is ambiguous (unknown) ------
+    nb_found = 0; found_type = ""; found_why = "";
+    if (eos_a && eos_b)  { nb_found++; found_type = "arista_eos";         found_why = "A: " eos_a_why " / B: " eos_b_why; }
+    if (nxos_a && nxos_b){ nb_found++; found_type = "cisco_nxos";         found_why = "A: " nxos_a_why " / B: " nxos_b_why; }
+    if (hw_a && hw_b)    { nb_found++; found_type = "huawei_vrp";         found_why = "A: " hw_a_why " / B: " hw_b_why; }
+    if (jn_a && jn_b)    { nb_found++; found_type = "juniper_junos";      found_why = "A: " jn_a_why " / B: " jn_b_why; }
+    if (nk_a && nk_b)    { nb_found++; found_type = "nokia_sros";         found_why = "A: " nk_a_why " / B: " nk_b_why; }
+    if (pf_n >= 2)       { nb_found++; found_type = "packetfilter_fwcli"; found_why = pf_n " rules, last: " pf_why; }
+    if (nb_found > 1) { detect_why = "ambiguous: several suppliers have their regexes found"; return "unknown"; }
+    if (nb_found == 1) { detect_why = found_why; return found_type; }
+
     # final decision logic for cisco-xe vs cisco-cedge vs cisco-ios ------
     if (has_xe_markers && has_cedge_markers) {
+        detect_why = "cisco family: xe and cedge markers, cedge wins";
         return "cisco_cedge";
     } else if (has_xe_markers) {
+        detect_why = "cisco family: xe markers (boot system flash bootflash:, packages.conf, platform qfp|console|hardware)";
         return "cisco_xe";
     } else if (has_cedge_markers) {
+        detect_why = "cisco family: cedge markers (sdwan, omp, bfd, security)";
         return "cisco_cedge";
     } else if (has_sdnios_markers && has_ios_markers) {
+        detect_why = "cisco family: sdnios markers and line vty";
         return "cisco_sdnios";
     } else if (has_ios_markers) {
+        detect_why = "cisco family: line vty only (default cisco-ios)";
         return "cisco_ios";
     }
 
+    detect_why = "no supplier has its regexes found";
     return "unknown"
 }
 
@@ -178,6 +227,38 @@ BEGIN {
     if (ARGC < 3) {
         print "cawk error: usage: gawk -f sync_cawk_conf.gawk \"/dir1/,/dir2/\" \"regex_inventory\" \"file_list\" \"regex_os\" \"regex_path_exclude\" \"regex_inventory_exclude\" ----";
         exit 1;
+    }
+
+    # diagnostic mode (gmake detect_conf in=FILE): print the supplier detected and the evidence, nothing is synced ----
+    if (ARGV[1] == "detect_conf") {
+        if ((getline probe < ARGV[2]) < 0) {
+            print "cawk error: configuration " ARGV[2] " not found ----" > "/dev/stderr";
+            exit 1;
+        }
+        close(ARGV[2]);
+        detected = check_config_type(ARGV[2]);
+        gsub(/_/, "-", detected);
+        print "cawk detect_conf " ARGV[2] ": supplier " detected " (" detect_why ") ----";
+        exit 0;
+    }
+
+    # list mode (gmake check_confs): ARGV[2] lists one conf per line, one line "supplier<TAB>conf<TAB>evidence" per conf,
+    # the same check_config_type as the sync; an unreadable conf is "unreadable", nothing is synced ----
+    if (ARGV[1] == "detect_list") {
+        while ((rc = (getline conf < ARGV[2])) > 0) {
+            if (conf == "") continue;
+            if ((getline probe < conf) < 0) { print "unreadable\t" conf "\tcannot be read"; continue; }
+            close(conf);
+            detected = check_config_type(conf);
+            gsub(/_/, "-", detected);
+            print detected "\t" conf "\t" detect_why;
+        }
+        if (rc < 0) {
+            print "cawk error: list " ARGV[2] " not found ----" > "/dev/stderr";
+            exit 1;
+        }
+        close(ARGV[2]);
+        exit 0;
     }
 
     # match rlist of directories ----
@@ -295,6 +376,8 @@ BEGIN {
     dst_prefix_huawei_vrp            = "confs.huawei-vrp/"
     dst_prefix_fortinet_fortios      = "confs.fortinet-fortios/"
     dst_prefix_6wind_linux           = "confs.6wind-linux/"
+    dst_prefix_arista_eos            = "confs.arista-eos/"
+    dst_prefix_cisco_nxos            = "confs.cisco-nxos/"
 
     # Process each source directory
     for (i = 1; i <= n; i++) {
@@ -304,7 +387,7 @@ BEGIN {
             print "cawk error: empty directory ----"
             continue
         }
-        cmd = "find " shell_quote(src_prefix[i]) " -type f"
+        cmd = "find " shell_quote(src_prefix[i]) " \\( -type f -o -type l \\)"
 
         while ((cmd | getline file) > 0) {
 
@@ -353,6 +436,8 @@ BEGIN {
                 else if (type == "fortinet_fortios")    dst = dst_prefix_fortinet_fortios
                 else if (type == "cisco_xr")            dst = dst_prefix_cisco_xr
                 else if (type == "6wind_linux")         dst = dst_prefix_6wind_linux
+                else if (type == "arista_eos")          dst = dst_prefix_arista_eos
+                else if (type == "cisco_nxos")          dst = dst_prefix_cisco_nxos
 
                 # build soft links to (not skipped) configurations
 
@@ -363,8 +448,18 @@ BEGIN {
                     # an absolute path is unaffected
                     link_target = file
                     if (file !~ /^\//) link_target = "../" file
-                    system("ln -s " shell_quote(link_target) " " shell_quote(dst))
-                    print "cawk soft link built == os:" type " conf:" file " regex_inventory:" regex_inventory " regex_os:" regex_os " regex_path_exclude:" regex_path_exclude " regex_inventory_exclude:" regex_inventory_exclude
+                    # two sources with the same file name give the same link name: the last one
+                    # wins (the existing link is removed); one sh per conf, exit 1 = replaced
+                    link_path = shell_quote(dst filename)
+                    rc = system("r=0; if [ -L " link_path " ] || [ -e " link_path " ]; then rm -f " link_path " 2>/dev/null || exit 2; r=1; fi; ln -s " shell_quote(link_target) " " link_path " 2>/dev/null || exit 2; exit $r")
+                    if (rc == 0) {
+                        print "cawk soft link built == os:" type " conf:" file " regex_inventory:" regex_inventory " regex_os:" regex_os " regex_path_exclude:" regex_path_exclude " regex_inventory_exclude:" regex_inventory_exclude
+                    } else if (rc == 1) {
+                        print "cawk soft link replaced (same name, the last one wins) == os:" type " conf:" file " link:" dst filename " regex_inventory:" regex_inventory " regex_os:" regex_os " regex_path_exclude:" regex_path_exclude " regex_inventory_exclude:" regex_inventory_exclude
+                    } else {
+                        # stdout on purpose: a message only, the sync goes on and does not exit 1
+                        print "cawk error: soft link not built for " file " (" dst filename ") ----"
+                    }
                 } else {
                     print "cawk soft link not built (skipped os not supported) ==  os:" type " conf:" file
                 }

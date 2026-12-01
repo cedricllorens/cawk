@@ -1,0 +1,8 @@
+vrf main
+    ssh-server
+        enabled true
+        port 22
+        ..
+    routing
+        static
+            ..

@@ -1,0 +1,5 @@
+sysname crlf-r1
+#
+interface GigabitEthernet0/0/1
+#
+return

@@ -8,8 +8,11 @@
 
 include support/Makefile.support.vars.mk
 include support/Makefile.support.cmdline.mk
+include support/Makefile.support.lock.mk
 include support/Makefile.support.mk
 
+
+.DEFAULT_GOAL := help
 
 .PHONY: all
 

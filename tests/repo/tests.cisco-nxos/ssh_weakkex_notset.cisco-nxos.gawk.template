@@ -1,0 +1,39 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : ssh_weakkex_notset.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <ssh weak kex> are not set
+# @description : sha1 based diffie-hellman key exchange algorithms are deprecated, only strong key exchange algorithms must be configured (nx-os 10.4 and later)
+# @actions : remove the statements from the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : SC-8 | System and Communications Protection | Ensure transmission confidentiality and integrity
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^ssh kexalgos .*(diffie-hellman-group1-sha1|diffie-hellman-group14-sha1|diffie-hellman-group-exchange-sha1)/ {
+	print_err("ssh_weakkex_notset.cisco-nxos.gawk",$0,FNR,"medium","error");
+	pass = 0;
+}
+
+ENDFILE {
+	if ( pass ) print_err("ssh_weakkex_notset.cisco-nxos.gawk","<ssh weak kex> are not set",0,"medium","pass");
+}
+
+END {
+}

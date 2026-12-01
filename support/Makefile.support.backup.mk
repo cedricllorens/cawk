@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : backup, restore and migrate of the user data (backup_run*, restore_run*, migrate)
+# (see CLAUDE.md, Build System Architecture)
+
 
 .PHONY: \
   backup_run backup_run_audit migrate restore_run  \
@@ -17,16 +20,20 @@ else
 	$(RM) -f backup/run_audit_$(audit)_$(TODAY).tar.gz backup/run_audit_$(audit)_$(TODAY).tar
 	find confs/run_$(audit) -type l -exec rm {} \; 2>/dev/null || true
 	mkdir -p $(LOGS_PATH)/run_$(audit)
-	find confs/run_$(audit) logs/run_$(audit) tests/run_$(audit) exceptions/run_$(audit) reports/run_$(audit) $(wildcard $(DATA_SET_PATH)/run_$(audit)) -type f -print0 | tar cvf backup/run_audit_$(audit)_$(TODAY).tar --null -T - >/dev/null 2>$(LOGS_PATH)/run_$(audit)/backup.$(audit).err || { $(ECHO) "cawk error: backup for $(audit) failed (see $(LOGS_PATH)/run_$(audit)/backup.$(audit).err) ----"; exit 1; }
-	gzip backup/run_audit_$(audit)_$(TODAY).tar
+	find confs/run_$(audit) logs/run_$(audit) tests/run_$(audit) exceptions/run_$(audit) reports/run_$(audit) $(wildcard $(DATA_SET_PATH)/run_$(audit)) -type f -print0 | tar cvf backup/run_audit_$(audit)_$(TODAY).$$$$.tar --null -T - >/dev/null 2>$(LOGS_PATH)/run_$(audit)/backup.$(audit).err \
+		&& gzip backup/run_audit_$(audit)_$(TODAY).$$$$.tar \
+		&& mv -f backup/run_audit_$(audit)_$(TODAY).$$$$.tar.gz backup/run_audit_$(audit)_$(TODAY).tar.gz \
+		|| { $(ECHO) "cawk error: backup for $(audit) failed (see $(LOGS_PATH)/run_$(audit)/backup.$(audit).err) ----"; rm -f backup/run_audit_$(audit)_$(TODAY).$$$$.tar backup/run_audit_$(audit)_$(TODAY).$$$$.tar.gz; exit 1; }
 	$(ECHO) "cawk backup_run $(audit) done in backup/run_audit_$(audit)_$(TODAY).tar.gz ----"
 endif
 
 backup_run_audit: clean
-	$(RM) -f backup/run_audit_$(TODAY).tar backup/run_audit_$(TODAY).tar.gz
+	$(RM) -f backup/run_audit_$(TODAY).tar.gz backup/run_audit_$(TODAY).tar
 	find -H confs -path 'confs/run_*' -type l -delete 2>/dev/null || true
-	find -H $(DATABASE_PATH) logs confs tests exceptions reports -type f \( -path '$(DATABASE_PATH)/*' -o -path 'logs/run_*' -o -path 'confs/run_*' -o -path 'tests/run_*' -o -path 'exceptions/run_*' -o -path 'reports/run_*' \) -print0 | tar cvf backup/run_audit_$(TODAY).tar --null -T - >/dev/null 2>$(LOGS_PATH)/backup.all.err || { $(ECHO) "cawk error: backup for all audits failed (see $(LOGS_PATH)/backup.all.err) ----"; exit 1; }
-	gzip backup/run_audit_$(TODAY).tar
+	find -H $(DATABASE_PATH) logs confs tests exceptions reports -type f \( -path '$(DATABASE_PATH)/*' -o -path 'logs/run_*' -o -path 'confs/run_*' -o -path 'tests/run_*' -o -path 'exceptions/run_*' -o -path 'reports/run_*' \) -print0 | tar cvf backup/run_audit_$(TODAY).$$$$.tar --null -T - >/dev/null 2>$(LOGS_PATH)/backup.all.err \
+		&& gzip backup/run_audit_$(TODAY).$$$$.tar \
+		&& mv -f backup/run_audit_$(TODAY).$$$$.tar.gz backup/run_audit_$(TODAY).tar.gz \
+		|| { $(ECHO) "cawk error: backup for all audits failed (see $(LOGS_PATH)/backup.all.err) ----"; rm -f backup/run_audit_$(TODAY).$$$$.tar backup/run_audit_$(TODAY).$$$$.tar.gz; exit 1; }
 	$(GMAKE) list_audit
 	$(ECHO) "cawk backup_run_audit all audits done in backup/run_audit_$(TODAY).tar.gz ----"
 

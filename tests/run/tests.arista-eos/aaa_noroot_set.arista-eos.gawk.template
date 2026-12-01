@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : aaa_noroot_set.arista-eos.gawk
+# @supplier : arista-eos
+# @purpose : check if <no aaa root> is set
+# @description : the root account must be disabled, it gives a shell access outside of the aaa authentication
+# @actions : missing statements should be added to the configuration or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : IA-2 | Identification and Authentication | Ensure unique identification and authentication of organizational users is configured
+# @risk_level : high
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^no aaa root/ {
+	print_err("aaa_noroot_set.arista-eos.gawk",$0,FNR,"high","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("aaa_noroot_set.arista-eos.gawk","<no aaa root> is not set",0,"high","error");
+}
+
+END {
+}

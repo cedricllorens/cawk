@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : check_repo and check_run: one cawk_check_body canned recipe for the 12 cases (repo|run|audit x suppliers x sequential|parallel)
+# (see CLAUDE.md, Build System Architecture)
+
 
 # check_repo / check_run.
 #
@@ -58,7 +61,7 @@ endef
 # $(1) = scope/supplier, $(2) = path infix (REPO|RUN), $(3) = report dir, $(4) = tmp suffix (repo|run|<audit>)
 # -------------------------------------------------------------------------------------------
 define cawk_chk_exec_run
-$(ECHO_INFO) "cawk compute $(3) $(1): $$(find $(CONFIGURATION_$(1)_$(2)_PATH) -maxdepth 1 -type f 2>/dev/null | wc -l) conf(s) tested (MAKE_PARALLEL=$(strip $(MAKE_PARALLEL)) PSIRT_ONLY=$(strip $(PSIRT_ONLY)) STANDARD_ONLY=$(strip $(STANDARD_ONLY))) ----" ;\
+$(ECHO_INFO) "cawk compute $(3) $(1): $$(find $(CONFIGURATION_$(1)_$(2)_PATH) -maxdepth 1 $(FIND_CONF_SELECT) 2>/dev/null | wc -l) conf(s) tested (MAKE_PARALLEL=$(strip $(MAKE_PARALLEL)) PSIRT_ONLY=$(strip $(PSIRT_ONLY)) STANDARD_ONLY=$(strip $(STANDARD_ONLY))) ----" ;\
 	$(if $(filter no,$(strip $(MAKE_PARALLEL))),( $(call cawk_test_execution,$(TESTS_$(1)_$(2)_PATH),$(CONFIGURATION_$(1)_$(2)_PATH),$(REPORT_PATH)/$(3)/assessment.$(1).csv.swap,$(TESTS_$(1)_$(2)_PSIRT_PATH),$(1),$(3)) ) &,( $(call cawk_test_gen_parallel,$(1),$(2),$(3),$(4)) $(call cawk_chk_psirt_parallel,$(1),$(2),$(3),$(4)) ) &)
 endef
 
@@ -117,7 +120,7 @@ define cawk_check_body
 	$(call cawk_report_scope_all,$(REPORT_PATH)/$(2),$(4),$(LOGS_PATH)/$(2))
 endef
 
-check_repo: check_integrity check_supplier clean_report_repo $(if $(filter yes,$(SECRETSCAN)),$(DATABASE_PATH)/censor/censor_regex) clean_tmp $(if $(filter yes,$(CATALOG_BUILD)),catalog_build,$(DATABASE_CIS_INFO)) exceptions_repo check_deprecated_repo tests_repo
+check_repo: check_begin_repo check_integrity check_supplier check_system clean_report_repo $(if $(filter yes,$(SECRETSCAN)),$(DATABASE_PATH)/censor/censor_regex) clean_tmp_repo $(DATABASE_CIS_INFO) exceptions_repo check_deprecated_repo tests_repo
 	$(call cawk_check_start,repo)
 	$(GMAKE) clean_logs_repo FORCE=yes
 	mkdir -p $(LOGS_PATH)/repo
@@ -131,9 +134,10 @@ endif
 	$(GMAKE) archive_repo
 	$(call cawk_check_errors_scan,$(LOGS_PATH)/repo)
 	$(call cawk_check_recap,REPO,repo,,check_repo)
+	@$(call cawk_run_end,repo)
 	$(ECHO) "cawk check_repo done ----"
 
-check_run: check_audit check_integrity check_supplier clean_tmp $(if $(filter yes,$(SECRETSCAN)),$(DATABASE_PATH)/censor/censor_regex) $(if $(filter yes,$(CATALOG_BUILD)),catalog_build,$(DATABASE_CIS_INFO)) exceptions_run check_deprecated_run tests_run
+check_run: check_audit check_begin_run check_integrity check_supplier check_system $(if $(strip $(audit)),clean_tmp_audit,clean_tmp_run) $(if $(filter yes,$(SECRETSCAN)),$(DATABASE_PATH)/censor/censor_regex) $(DATABASE_CIS_INFO) exceptions_run check_deprecated_run tests_run
 	$(call cawk_check_start,run$(if $(strip $(audit)),_$(audit)))
 ifeq ($(strip $(audit)),)
 	$(GMAKE) clean_report_run
@@ -154,4 +158,5 @@ else
 	$(call cawk_check_errors_scan,$(LOGS_PATH)/run_$(audit))
 	$(call cawk_check_recap,RUN,run_$(audit),$(audit),check_run)
 endif
+	@$(call cawk_run_end,run$(if $(strip $(audit)),_$(strip $(audit))))
 	$(ECHO) "cawk check_run done ----"

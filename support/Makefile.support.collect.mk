@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : optional config collectors: collect_run*, database_collect_*, check_collect (they only fill confs/collect_<audit>)
+# (see CLAUDE.md, Build System Architecture)
+
 
 # Optional configuration collectors (database/collectors/<name>.collector.sh).
 #
@@ -23,7 +26,7 @@ check_collect:
 	$(ECHO) "cawk check_collect done ----"
 
 database_collect_add:
-	touch $(DATABASE_PATH)/db_collect.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_collect.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 		exit 1; \
@@ -45,13 +48,17 @@ database_collect_add:
 	else \
 		sed -i "/^$(audit) none /d" $(DATABASE_PATH)/db_collect.txt; \
 		$(ECHO) "$(audit) $(collector) $(if $(strip $(args)),$(strip $(args)),none)" >> $(DATABASE_PATH)/db_collect.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_collect.txt)
-	$(if $(filter yes,$(strip $(sync))),$(GMAKE) database_collect_sync audit=$(audit))
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_collect.txt); }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(if $(filter yes,$(strip $(sync))),$(GMAKE) database_collect_sync audit=$(audit),:); }
+
 	$(ECHO) "cawk database_collect_add done ----"
 
+
 database_collect_update:
-	touch $(DATABASE_PATH)/db_collect.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_collect.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 		exit 1; \
@@ -71,26 +78,33 @@ database_collect_update:
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_collect.txt"; \
 		sed -i "/^$(audit) /d" $(DATABASE_PATH)/db_collect.txt; \
 		$(ECHO) "$(audit) $(collector) $(if $(strip $(args)),$(strip $(args)),none)" >> $(DATABASE_PATH)/db_collect.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_collect.txt)
-	$(if $(filter yes,$(strip $(sync))),$(GMAKE) database_collect_sync audit=$(audit))
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_collect.txt); }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(if $(filter yes,$(strip $(sync))),$(GMAKE) database_collect_sync audit=$(audit),:); }
+
 	$(ECHO) "cawk database_collect_update done ----"
 
+
 database_collect_del:
-	touch $(DATABASE_PATH)/db_collect.txt; \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_collect.txt; \
 	if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 		exit 1; \
 	else \
 		$(ECHO) "cawk update $(DATABASE_PATH)/db_collect.txt"; \
 		sed -i "/^$(audit) /d" $(DATABASE_PATH)/db_collect.txt; \
-	fi
-	$(call sort_database_file,$(DATABASE_PATH)/db_collect.txt)
+	fi; }
+
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_collect.txt); }
+
 	$(ECHO) "cawk database_collect_del done ----"
+
 
 # Adds ../collect_<audit>/ to the sync_paths (field 2) of the audit in db_sync.txt, once.
 database_collect_sync:
-	@if [ -z "$(audit)" ]; then \
+	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { if [ -z "$(audit)" ]; then \
 		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
 		exit 1; \
 	elif ! $(EGREP) -q "^$(audit) " $(DATABASE_PATH)/db_sync.txt 2>/dev/null; then \
@@ -99,10 +113,12 @@ database_collect_sync:
 	else \
 		mkdir -p $(TESTS_TMP); \
 		gawk -v audit="$(audit)" -v link="../collect_$(audit)/" '$$1 == audit { n = split($$2, p, ","); found = 0; for (i = 1; i <= n; i++) if (p[i] == link) found = 1; if (!found) $$2 = ($$2 == "none" ? link : $$2 "," link) } { print }' $(DATABASE_PATH)/db_sync.txt > $(TESTS_TMP)/db_sync.collect.$(audit) \
-			&& cat $(TESTS_TMP)/db_sync.collect.$(audit) > $(DATABASE_PATH)/db_sync.txt; \
+			&& cat $(TESTS_TMP)/db_sync.collect.$(audit) > $(DATABASE_PATH)/db_sync.txt.new.$$$$ && mv -f $(DATABASE_PATH)/db_sync.txt.new.$$$$ $(DATABASE_PATH)/db_sync.txt; \
 		rm -f $(TESTS_TMP)/db_sync.collect.$(audit); \
-	fi
+	fi; }
+
 	$(ECHO) "cawk database_collect_sync done ----"
+
 
 collect_run:
 ifeq ($(strip $(audit)),)

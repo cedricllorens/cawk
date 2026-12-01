@@ -78,3 +78,9 @@ internal	censor	abc	 wpa psk set-key abc
 internal	censor	cisco	 standby 1 authentication cisco
 internal	keep	-	 standby 1 authentication
 internal	censor	xyz	 authpwd xyz
+internal	censor	$6$FAKEsalt$FAKEhashFAKEhash	username admin privilege 15 role network-admin secret sha512 $6$FAKEsalt$FAKEhashFAKEhash
+internal	censor	0123456789FAKE	ntp authentication-key 1 sha1 7 0123456789FAKE
+internal	censor	0123456789FAKE	tacacs-server host 192.0.2.20 key 7 0123456789FAKE
+internal	censor	FAKEcommunity1	snmp-server community FAKEcommunity1 ro SNMP-ACL
+internal	censor	FAKEauthkey	snmp-server user admin network-admin auth sha FAKEauthkey priv aes-128 FAKEprivkey localizedkey
+internal	censor	$5$FAKEsalt$FAKEhash	username admin password 5 $5$FAKEsalt$FAKEhash  role network-admin

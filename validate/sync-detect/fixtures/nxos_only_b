@@ -1,0 +1,4 @@
+hostname nxos-b-only
+feature bgp
+vrf context management
+  ip route 0.0.0.0/0 192.0.2.254

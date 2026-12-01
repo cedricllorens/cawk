@@ -1,6 +1,7 @@
 # Claude Code workspace
 .claude/settings.local.json
 .claude/*.orig
+*.orig
 .vscode/
 
 # Generated files
@@ -28,5 +29,12 @@ database/data_set/
 # Raw configurations fetched by the optional collectors (secrets)
 confs/collect_*/
 
+# Temporary files of the assessments and of the completion: only tmp/.gitkeep is versioned
+tmp/*
+!tmp/.gitkeep
+
 # Last gmake check_track run (the reference checkdiff/track/ref is versioned)
 checkdiff/track/trace/
+
+# Lock files of the db critical sections (runtime state, never versioned)
+.cawk-lock/

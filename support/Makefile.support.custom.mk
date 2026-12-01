@@ -4,6 +4,9 @@
 # ------------------------------------------------------------
 # cawk is Copyright (C) 2024-2026 by Cedric Llorens
 # ------------------------------------------------------------
+# role : update_custom_run (FORCE=yes): runs the user script database/scripts/update_custom.script.sh after a cawk update
+# (see CLAUDE.md, Build System Architecture)
+
 
 # UPDATE_CUSTOM_SCRIPT: support/Makefile.support.vars.mk
 

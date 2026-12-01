@@ -1,0 +1,5 @@
+#
+sysname h3c-sw
+#
+interface Vlan-interface1
+#
