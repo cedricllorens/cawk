@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : check_track: the check run with a per-phase trace in checkdiff/track, check_track_explain, check_track_update, clean_track
 # (see CLAUDE.md, Build System Architecture)

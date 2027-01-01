@@ -14,6 +14,9 @@ no enable password
 !
 username admin privilege 15 role network-admin secret sha512 $6$FAKEsalt$FAKEhashFAKEhashFAKEhashFAKEhashFAKEhash
 !
+control-plane
+   ip access-group CP-ACL in
+!
 management api http-commands
    protocol https
    no shutdown

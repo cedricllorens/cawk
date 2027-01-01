@@ -1,0 +1,39 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : feature_lldp_notset.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <feature lldp> is not set
+# @description : lldp is disabled by default and advertises device information to neighbors on every interface once enabled, restrict it to the links that need it (transmit and receive per interface)
+# @actions : remove <feature lldp> or restrict lldp per interface and setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : CM-7 | Configuration Management | Ensure least functionality is configured
+# @risk_level : low
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^feature lldp/ {
+	print_err("feature_lldp_notset.cisco-nxos.gawk",$0,FNR,"low","error");
+	pass = 0;
+}
+
+ENDFILE {
+	if ( pass ) print_err("feature_lldp_notset.cisco-nxos.gawk","<feature lldp> is not set",0,"low","pass");
+}
+
+END {
+}

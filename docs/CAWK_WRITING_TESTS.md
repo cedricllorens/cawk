@@ -1,4 +1,7 @@
-<p align="left"><img src="logo/logo-cawk.svg" width="200" alt="cawk"></p>
+<p align="left"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/cawk-lockup-dark.png">
+  <img src="logo/cawk-lockup-light.png" width="300" alt="cawk">
+</picture></p>
 
 # Writing a cawk test
 
@@ -107,13 +110,13 @@ gmake check_test_repo supplier=<supplier> test=<name>.gawk            # one test
 gmake check_test_run supplier=<supplier> test=<name>.gawk             # one test only, in the context run (tests/run on confs/run)
 ```
 
-`check_test` requires all three of `audit=`, `supplier=` and `test=` (no default `run` context); `check_test_repo` and `check_test_run` run the same steps in the contexts `repo` and `run`, take only `supplier=` and `test=` (the target sets the context, an `audit=` is ignored). Each compiles `test=<name>.gawk` first when the compiled file is missing (a source `.gawk.template`, `.gawk.m4` or `.gawk.include` must exist; `test=` is the compiled file name, `.gawk` included), then runs it on every conf of `confs/<context>/confs.<supplier>/` (`run_<audit>`, `repo` or `run`) found by `find -type f -o -type l -exec ... {} +`. A test exiting non-zero is a `cawk error:` and exit 1; an empty conf directory is a `cawk warning:`, nothing is run.
+`check_test` requires all three of `audit=`, `supplier=` and `test=` (no default `run` context); `check_test_repo` and `check_test_run` run the same steps in the contexts `repo` and `run`, take only `supplier=` and `test=` (the target sets the context, an `audit=` is ignored). Each removes the compiled `test=<name>.gawk` and rebuilds it from its source at every run (a source `.gawk.template`, `.gawk.m4` or `.gawk.include` must exist; `test=` is the compiled file name, `.gawk` included), the compiled file is kept when no source exists; it also removes and rebuilds `exceptions/<context>/exceptions.<supplier>` from its `.m4` when that source exists, refuses to run while the context is being assessed, then runs the test on every conf of `confs/<context>/confs.<supplier>/` (`run_<audit>`, `repo` or `run`) found by `find -type f -o -type l -exec ... {} +`. The errors covered by an exception are counted (`N error(s) covered by an exception`), the others are printed; an exception that does not compile or holds an invalid regular expression is a `cawk error:` and exit 1. A test exiting non-zero is a `cawk error:` and exit 1; an empty conf directory is a `cawk warning:`, nothing is run.
 
-Add a demo configuration in `confs/repo/confs.<supplier>/` that triggers the finding, and look for your test in the report (`gmake help view`). Then:
+Add two demo configurations with fake data in `confs/repo/confs.<supplier>/`, one that triggers the finding and one that passes: an AI agent can write them with the test. Check that the supplier of each is recognized (`gmake detect_conf in=<file>`), list them in `validate/sync-detect/expected.txt`, and look for your test in the report (`gmake help view`). Then:
 
 1. the first change of an existing file saves it once as `file.orig` (never overwrite an existing `.orig`);
 2. add a line in `ChangeLog.md` (group `Tests`: `Add <what> <where>`);
-3. run `gmake check` (it compares counters with `checkdiff/checkdiff.old`: a new test changes them, so `gmake check_update` accepts the new reference after you explained the difference).
+3. run `gmake check` in an isolated copy of the package, never in production — it only validates a new cawk package version (it compares counters with `checkdiff/checkdiff.old`: a new test changes them, so `gmake check_update` accepts the new reference after you explained the difference).
 
 ## 8. Common mistakes
 
@@ -132,3 +135,51 @@ A PSIRT test detects a vulnerability from the OS version (read in the inventory)
 ## 10. The rules cube
 
 `acl_configconsistency_set` tests share one engine (`common/common_hypercube-lib.gawk`): see [README.md](../README.md#cawk-acl_configconsistency_set--the-rules-cube). In these tests only, call `cawk_add_hypercube_rules()` directly where a rule is emitted, never inside a wrapper.
+
+## 11. Metadata tags reference
+
+When creating or modifying tests, the following metadata tags are **required** at the top of every test file. These tags are extracted during `gmake catalog_build` to populate the test database and NIST coverage reports.
+
+### Required Metadata Tags
+
+All tests must include these tags as comments (format: `# @tag_name : value`):
+
+| Tag | Required | Format | Example |
+|-----|----------|--------|---------|
+| `@test_name` | Yes | Must match compiled `.gawk` filename (without suffix) | `aaa_user_notset.juniper-junos` |
+| `@supplier` | Yes | Vendor/platform name | `juniper-junos`, `cisco-ios` |
+| `@purpose` | Yes | One-line summary of test objective | `Verify forbidden AAA users are not configured` |
+| `@description` | Yes | Detailed explanation of what is checked and why | `Checks that no user accounts matching [...] appear in the configuration. This prevents unauthorized...` |
+| `@risk_level` | Yes | Single level or pipe-separated list for multi-aspect tests | `high` or `high \| medium \| info` |
+| `@actions` | Yes | Recommended remediation steps | `Remove forbidden user accounts; configure only approved users` |
+| `@nist800-53_ref` | Yes | NIST control ID(s) with pipe-separated category and description | `IA-2 \| Identification and Authentication \| Multi-factor...` |
+| `@authors` | Yes | Comma-separated author names | `Alice Smith, Bob Johnson` |
+
+### Metadata Format Rules
+
+- **Pipe separator (`|`)** — Use for multi-value fields (multiple NIST refs, multiple risk levels)
+- **No commas in multi-value fields** — Use pipes, not commas, for field separation
+- **Match test filename exactly** — The `@test_name` must match the compiled `.gawk` filename
+- **NIST reference format** — Use uppercase control IDs (e.g., `IA-2(1)`, not `ia-2(1)`; `db_info.txt` is generated in lowercase); separate ID, category, and description with pipes
+
+### Example Test Header
+
+```
+# @test_name : aaa_userclass_notset.juniper-junos
+# @supplier : juniper-junos
+# @purpose : Verify user class assignments are configured
+# @description : Ensures all configured AAA users have an assigned user class (required for privilege enforcement). User class defines permissions and capabilities on Junos devices.
+# @risk_level : high
+# @actions : Assign user-class to each configured user; verify class permissions align with job requirements
+# @nist800-53_ref : IA-2 | Identification and Authentication | Multi-factor authentication and strong access controls
+# @authors : Security Team, Network Operations
+```
+
+### Multi-Aspect Tests
+
+For tests that check multiple security aspects with different risk levels, use pipe-separated risk_level and nist800-53_ref:
+
+```
+# @risk_level : high | medium | low
+# @nist800-53_ref : AC-3 | Access Control | [...] | SC-7 | System Communications Protection | [...]
+```

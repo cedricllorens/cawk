@@ -1,4 +1,7 @@
-<p align="left"><img src="logo/logo-cawk.svg" width="200" alt="cawk"></p>
+<p align="left"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/cawk-lockup-dark.png">
+  <img src="logo/cawk-lockup-light.png" width="300" alt="cawk">
+</picture></p>
 
 # cawk global options
 
@@ -12,7 +15,7 @@ Global options that affect all assessments (defined in `support/Makefile.support
 |--------|--------|---------|---------|
 | `CAWK_RELEASE` | version string | (varies) | Current cawk release version |
 | `MAKE_PARALLEL` | `yes` / `no` | `no` | Spawn multiple make jobs for parallel test execution |
-| `MAKE_J` / `MAKE_LOAD_AVG` | number | `nproc` (fallback 4 / 3) | Parallel job count and load-average ceiling when `MAKE_PARALLEL=yes` |
+| `MAKE_J` / `MAKE_LOAD_AVG` | number | `nproc / 2` rounded down, at least 1 / `nproc` (fallback 2 / 3) | Parallel job count and load-average ceiling: `MAKE_PARALLEL=yes`, the suites of `VALIDATE_PARALLEL` run by `check_validate` (`MAKE_J=1`: every suite in turn, like `check` and `check_git` this only validates a new cawk package version in an isolated environment, never in production) and the compilation of the tests (`tests_compile_repo`, `tests_compile_run`; `MAKE_J=1` compiles sequentially) |
 | `MAKE_FILES_PER_TARGET` / `MAKE_FILES_PER_TARGET_PSIRT` | number | 100 / 1 | Config files per target job (standard / PSIRT) |
 | `MAKE_FILES_PER_TARGET_MAX` | number | 2000 | Safety ceiling for `MAKE_FILES_PER_TARGET`/`MAKE_FILES_PER_TARGET_PSIRT` (see [CAWK_CODE_RULES.md](docs/CAWK_CODE_RULES.md), `ARG_MAX`) |
 | `PSIRT_ONLY` | `yes` / `no` | `no` | Assessment mode: `no` = standard **plus** PSIRT tests; `yes` = PSIRT tests **only** (standard skipped). PSIRT tests are always compiled; this flag only selects which run. |
@@ -30,13 +33,13 @@ Global options that affect all assessments (defined in `support/Makefile.support
 | `JSON` | `yes` / `no` | `no` | Generate JSON reports alongside text |
 | `HYPERCUBE_INCONSISTENCY` | `yes` / `no` | `yes` | `yes`: the `acl_configconsistency` tests report the inconsistent rules (`common_hypercube-lib.gawk`, read through `ENVIRON`). Any other value is rejected by `check_supplier` |
 | `HYPERCUBE_REDUNDANCY` | `yes` / `no` | `no` | `yes`: the `acl_configconsistency` tests report the redundant rules, `no` keeps them silent. Any other value is rejected by `check_supplier` |
-| `VERBOSE` | `yes` / `no` | `yes` | `yes`: `check_repo` / `check_run` (and `check`) print the informative line of every phase, then the final recap. `no`: only the final recap (duration, suppliers, tests x confs, results by status and risk, execution errors, report path), the warnings and the errors. A stand-alone target (`gmake clean_tmp`) keeps its message. |
+| `VERBOSE` | `yes` / `no` | `yes` | `yes`: `check_repo` / `check_run` (and `check`) print the informative line of every phase, then the final recap. `no`: only the final recap (duration, suppliers, tests x confs, results by status and risk, execution errors, directory of the `.err` files, report path), the warnings and the errors. A stand-alone target (`gmake clean_tmp`) keeps its message. |
 | `TIMELINE` | `yes` / `no` | `yes` | `yes`: write the `assessment.all.*.timeline.csv` reports, the csv they are built from are always kept. `no`: no timeline |
 | `EMAIL_ZIPFILE_LARGE` | `yes` / `no` | `no` | `no`: the `email_send` export zip holds `summary.txt`, `all.idx` and the `security`, `deadbeef`, `crlf`, `badformat` csv only. `yes`: also the `audit`, `psirt` and `exception` csv |
-| `HTML` | `yes` / `no` | `yes` | Generate `assessment.all.summary.html` alongside the text reports: standalone high-level page (counters by risk, supplier, NIST control and test, no error line or conf name), built by `common/report_html.gawk` from `common/report_html.skeleton.html` — edit the skeleton for the look, the template for the data. `LOGO_HTML` (default `docs/logo/logo-cawk.svg`) is embedded in the header as a base64 data uri, a missing file means no logo |
+| `HTML` | `yes` / `no` | `yes` | Generate `assessment.all.summary.html` alongside the text reports: standalone high-level page (counters by risk, supplier, NIST control and test, no error line or conf name), built by `common/report_html.gawk` from `common/report_html.skeleton.html` — edit the skeleton for the look, the template for the data. `LOGO_HTML` (default `docs/logo/cawk-icon.svg`) is embedded in the header as a base64 data uri, a missing file means no logo |
 | `CATALOG_BUILD` | `yes` / `no` | `no` | **Deprecated, ignored** (a warning is printed by `check_supplier`): `check_repo`/`check_run` no longer rebuild the catalog before an assessment. Rebuild it manually with `catalog_build` / `catalog_build_repo` / `catalog_build_run` / `catalog_build_audit`, which write `database/db_info.txt` under the db lock |
-| `ARCHIVE_OLDER_DAYS` | number | 120 | The `clean_archive_*` targets and `clean_force` remove only the archives older than N days; N must be >= 30, below it `FORCE=yes` is required; a non numeric value is an error |
-| `ALL_ARCHIVE` | `yes` / `no` | `no` | `yes` with `FORCE=yes`: `clean_archive_*` and `clean_force` remove every archive of the scope; without `FORCE=yes` it is an error. Any other value is rejected by `check_supplier` |
+| `ARCHIVE_OLDER_DAYS` | number | 120 | The `clean_archive_*` targets remove only the archives older than N days; N must be >= 30, below it `FORCE=yes` is required (`clean_archive_force` always requires `FORCE=yes`); a non numeric value is an error |
+| `ALL_ARCHIVE` | `yes` / `no` | `no` | `yes` with `FORCE=yes`: `clean_archive_*` remove every archive of the scope; without `FORCE=yes` it is an error. Any other value is rejected by `check_supplier` |
 | `TMP_ASSESSMENT_FILES` | `yes` / `no` | `yes` | Remove intermediate assessment files after reporting |
 | `CAWK_LOCK_WAIT` | `yes` / `no` | `yes` | Concurrency: only the writes of the central databases (`database/db_*`, incl. the generated `db_info.txt`, `db_exception.txt`, `db_nist_mappings.json`) run under the `db` lock (one file `.cawk-lock/db.lock`). `yes` (default): a target that finds the lock held by a living process **waits** (one poll every `CAWK_LOCK_POLL` seconds, a lock whose pid is dead is stolen at once) instead of failing; `no`: fails at once with a cawk error. The only `exit 1` is when `CAWK_LOCK_TIMEOUT` is reached; with the default `yes` a normal audit never exits 1 on a lock |
 | `CAWK_LOCK_TIMEOUT` | seconds | 3600 | Seconds waited for the `db` lock before the cawk error `exit 1`; `0` waits forever (never `exit 1`); a non numeric value is rejected by `check_supplier` |

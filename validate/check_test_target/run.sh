@@ -48,12 +48,55 @@ echo "$out" | grep -q 'conf_zz_link' || nok "the symbolic link was not run, got:
 echo "$out" | grep -q 'cawk check_test audit=.*done ----' || nok "no done line, got: $out"
 
 # a failing test (non-zero exit status) is a cawk error and exit 1, never a done line
+# the compiled test is rebuilt from its source at every run: set the source aside so the failing compiled test is kept
+mkdir -p "$TDIR/zz_save"
 cp "$TDIR/$TEST" "$TDIR/$TEST.zz_save"
+for x in "$TDIR/$TEST".template "$TDIR/$TEST".m4 "$TDIR/$TEST".include "$TDIR/$TEST".include.m4; do [ -f "$x" ] && mv -f "$x" "$TDIR/zz_save/"; done
 printf '#!/bin/sh\nexit 3\n' > "$TDIR/$TEST"
 out=$(gmake --no-print-directory check_test audit=$AUDIT supplier=$SUP test=$TEST 2>&1) && nok "check_test with a failing test must fail"
 echo "$out" | grep -q "cawk error: check_test audit=$AUDIT .* failed" || nok "no failing-test error, got: $out"
 echo "$out" | grep -q 'cawk check_test audit=.*done ----' && nok "done line printed for a failing test, got: $out"
 mv -f "$TDIR/$TEST.zz_save" "$TDIR/$TEST"
+for x in "$TDIR"/zz_save/*; do [ -f "$x" ] && mv -f "$x" "$TDIR/"; done; rmdir "$TDIR/zz_save"
+
+# compiled test without source is kept (never removed); with a source it is removed and rebuilt at every run
+cp "$TDIR/$TEST" "$TDIR/$TEST.zz_save"; printf '#!/bin/sh\necho zz_stale\n' > "$TDIR/$TEST"; chmod +x "$TDIR/$TEST"
+printf 'hostname r1\n' > "$CDIR/conf_zz_file"
+out=$(gmake --no-print-directory check_test audit=$AUDIT supplier=$SUP test=$TEST 2>&1) || nok "check_test (rebuild) failed: $out"
+echo "$out" | grep -q 'compiling .*aaa_user_notset.cisco-ios.gawk (removed, rebuilt from its source)' || nok "no rebuild line, got: $out"
+echo "$out" | grep -q 'zz_stale' && nok "the stale compiled test was run instead of the rebuilt one, got: $out"
+mv -f "$TDIR/$TEST.zz_save" "$TDIR/$TEST"
+rm -f "$CDIR/conf_zz_file"
+
+# exceptions_run: unknown audit = cawk error, valid audit = one start and one done line with audit=
+out=$(gmake --no-print-directory exceptions_run audit=zz_no_such_audit 2>&1) && nok "exceptions_run with an unknown audit must fail"
+echo "$out" | grep -q 'cawk error: audit zz_no_such_audit does not exist' || nok "no unknown-audit error for exceptions_run, got: $out"
+out=$(gmake --no-print-directory exceptions_run audit=$AUDIT 2>&1) || nok "exceptions_run failed: $out"
+[ "$(echo "$out" | grep -c "^cawk exceptions_run audit=$AUDIT start ----")" -eq 1 ] || nok "expected one exceptions_run start line with audit=, got: $out"
+[ "$(echo "$out" | grep -c "^cawk exceptions_run audit=$AUDIT done ----")" -eq 1 ] || nok "expected one exceptions_run done line with audit=, got: $out"
+
+# exceptions: the compiled exceptions file is removed and rebuilt from its .m4, then applied to the results
+EXC="exceptions/run_$AUDIT/exceptions.$SUP"
+if [ -f "$EXC.m4" ]; then
+	cp "$EXC.m4" "$EXC.m4.zz_save"
+	printf 'hostname r1\n' > "$CDIR/conf_zz_file"
+	cat >> "$EXC.m4" <<'EOF_EXC'
+m4_cawk_exception(`conf_zz_file',`.*',`.*')
+EOF_EXC
+	printf 'zz stale\n' > "$EXC"
+	out=$(gmake --no-print-directory check_test audit=$AUDIT supplier=$SUP test=$TEST 2>&1) || nok "check_test (exceptions) failed: $out"
+	echo "$out" | grep -q 'compiling exceptions/run_.*/exceptions.cisco-ios (removed, rebuilt from its source)' || nok "no exceptions rebuild line, got: $out"
+	echo "$out" | grep -q 'error(s) covered by an exception' || nok "no covered-errors line, got: $out"
+	grep -q 'zz stale' "$EXC" && nok "the stale compiled exceptions were not rebuilt"
+	# invalid regular expression: cawk error, exit 1
+	cat >> "$EXC.m4" <<'EOF_EXC'
+m4_cawk_exception(`conf_zz_file',`[[:zz:]]',`.*')
+EOF_EXC
+	out=$(gmake --no-print-directory check_test audit=$AUDIT supplier=$SUP test=$TEST 2>&1) && nok "check_test with an invalid exception must fail"
+	echo "$out" | grep -q 'invalid regular expression' || nok "no invalid-regex error, got: $out"
+	mv -f "$EXC.m4.zz_save" "$EXC.m4"; gmake --no-print-directory exceptions_run audit=$AUDIT > /dev/null 2>&1
+	rm -f "$CDIR/conf_zz_file"
+fi
 
 # empty conf directory: cawk warning, exit 0, nothing run (no done line)
 rm -f "$CDIR/conf_zz_file" "$CDIR/conf_zz_link"

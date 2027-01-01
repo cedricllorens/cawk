@@ -16,6 +16,7 @@ fi
 gmake tests_common > /dev/null 2>&1 || { echo "cawk error: gmake tests_common failed ----"; exit 2; }
 [ -x common/check_test.gawk ] || { echo "cawk error: common/check_test.gawk is missing or not executable ----"; exit 2; }
 
+. common/cawk_tmpdir.sh
 W=$(mktemp -d) || exit 2
 trap 'rm -rf "$W"' EXIT
 trap 'exit 2' INT TERM

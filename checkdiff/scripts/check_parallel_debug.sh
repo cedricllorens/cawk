@@ -62,12 +62,12 @@ PHASES_EOF
 generate_phases_file
 
 {
-    echo "cawk check parallel debug started ----"
+    echo "cawk check_parallel_debug start ----"
     echo "Timestamp: $(date)"
     echo ""
     gmake check_parallel
     echo ""
-    echo "cawk check parallel debug completed ----"
+    echo "cawk check_parallel_debug done ----"
     echo "Timestamp: $(date)"
 } | tee "$LOG_FILE"
 

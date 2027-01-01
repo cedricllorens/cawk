@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : check_repo and check_run: one cawk_check_body canned recipe for the 12 cases (repo|run|audit x suppliers x sequential|parallel)
 # (see CLAUDE.md, Build System Architecture)
@@ -50,8 +50,8 @@ endef
 # -------------------------------------------------------------------------------------------
 define cawk_chk_psirt_parallel
 $(if $(filter yes,$(STANDARD_ONLY)),:,find $(TESTS_$(1)_$(2)_PSIRT_PATH) -type f -name '*.gawk' > $(TESTS_TMP)/conf_list_tests.$(4).psirt.$(1) 2>/dev/null || true) ;\
-	$(if $(filter yes,$(STANDARD_ONLY)),:,$(TESTS_COMMON_PATH)/gen_cawk_makefile.psirt.gawk $(TESTS_TMP)/conf_list_files.$(4).$(1) $(MAKE_FILES_PER_TARGET_PSIRT) $(TESTS_TMP)/conf_list_tests.$(4).psirt.$(1) > $(TESTS_TMP)/Makefile.$(4).psirt.$(1) 2>$(LOGS_PATH)/$(3)/gen_makefile_psirt.$(1).err || $(ECHO) "cawk error: parallel PSIRT makefile generation failed for $(1) (see $(LOGS_PATH)/$(3)/gen_makefile_psirt.$(1).err) ----") ;\
-	$(if $(filter yes,$(STANDARD_ONLY)),:,$(GMAKE) --no-print-directory -f $(TESTS_TMP)/Makefile.$(4).psirt.$(1) -j $(MAKE_J) --load-average=$(MAKE_LOAD_AVG) all >> $(REPORT_PATH)/$(3)/assessment.$(1).csv.swap 2>$(LOGS_PATH)/$(3)/parallel_gmake_psirt.$(1).err || $(ECHO) "cawk error: parallel PSIRT test execution failed for $(1) (see $(LOGS_PATH)/$(3)/parallel_gmake_psirt.$(1).err) ----") ;
+	$(if $(filter yes,$(STANDARD_ONLY)),:,$(TESTS_COMMON_PATH)/gen_cawk_makefile.psirt.gawk $(TESTS_TMP)/conf_list_files.$(4).$(1) $(MAKE_FILES_PER_TARGET_PSIRT) $(TESTS_TMP)/conf_list_tests.$(4).psirt.$(1) > $(TESTS_TMP)/Makefile.$(4).psirt.$(1) 2>$(LOGS_PATH)/$(3)/gen_makefile_psirt.$(1).err || { m="parallel PSIRT makefile generation failed for $(1) (see $(LOGS_PATH)/$(3)/gen_makefile_psirt.$(1).err)"; $(call cawk_log_msg,error,$(LOGS_PATH)/$(3)/check.$(4).err); }) ;\
+	$(if $(filter yes,$(STANDARD_ONLY)),:,$(GMAKE) --no-print-directory -f $(TESTS_TMP)/Makefile.$(4).psirt.$(1) -j $(MAKE_J) --load-average=$(MAKE_LOAD_AVG) all >> $(REPORT_PATH)/$(3)/assessment.$(1).csv.swap 2>$(LOGS_PATH)/$(3)/parallel_gmake_psirt.$(1).err || { m="parallel PSIRT test execution failed for $(1) (see $(LOGS_PATH)/$(3)/parallel_gmake_psirt.$(1).err)"; $(call cawk_log_msg,error,$(LOGS_PATH)/$(3)/check.$(4).err); }) ;
 endef
 
 # -------------------------------------------------------------------------------------------
@@ -71,18 +71,47 @@ define cawk_chk_exec
 endef
 
 # -------------------------------------------------------------------------------------------
+# MACRO: cawk_chk_exceptions_split — results of one supplier split by its exceptions file
+# -------------------------------------------------------------------------------------------
+# assessment.<s>.csv.swap -> assessment.<s>.csv (results not covered by an exception) and
+# assessment.<s>.exceptions.csv (errors covered by an exception). A missing or unreadable exceptions file, or a
+# grep exit status above 1 (invalid regular expression), is a cawk error and exit 1: grep -v -f on such a file
+# prints nothing, so the whole supplier would silently vanish from the report. An empty exceptions file (the
+# usual case) filters nothing and is not given to grep (the meaning of an empty pattern file differs between greps).
+# Only POSIX shell and grep -E -v -f: same result with GNU grep and busybox grep (EGREP overridable).
+# Single-line form (foreach-safe: ends without ';'). Every fatal error is also written to logs/<context>/check.<tag>.err (cawk_log_fail: summary, then exit 1).
+# $(1) = scope/supplier, $(2) = report dir = exceptions dir (repo|run|run_<audit>)
+# -------------------------------------------------------------------------------------------
+define cawk_chk_exceptions_split
+exc=$(EXCEPTION_PATH)/$(2)/exceptions.$(1); swap=$(REPORT_PATH)/$(2)/assessment.$(1).csv.swap; tmp=$(REPORT_PATH)/$(2)/assessment.$(1).csv.exc.$$$$; \
+	if [ ! -f "$$exc" ] || [ ! -r "$$exc" ]; then m="$$exc is missing or not readable, the results of $(1) cannot be filtered by the exceptions (restore $$exc.m4: check_repo and check_run compile it)"; $(call cawk_log_fail,$(LOGS_PATH)/$(2)/check.$(patsubst run_%,%,$(2)).err,$(call cawk_eval_err_files,$(LOGS_PATH)/$(2))); fi; \
+	[ -f "$$swap" ] || : > "$$swap"; \
+	if [ -s "$$exc" ]; then \
+		$(EGREP) -v -f "$$exc" "$$swap" > "$$tmp"; rc=$$?; \
+		if [ $$rc -gt 1 ]; then rm -f "$$tmp"; m="$$exc holds an invalid regular expression (grep exit $$rc), the results of $(1) cannot be filtered by the exceptions"; $(call cawk_log_fail,$(LOGS_PATH)/$(2)/check.$(patsubst run_%,%,$(2)).err,$(call cawk_eval_err_files,$(LOGS_PATH)/$(2))); fi; \
+		sort -u "$$tmp" > $(REPORT_PATH)/$(2)/assessment.$(1).csv || { rm -f "$$tmp"; m="cannot write $(REPORT_PATH)/$(2)/assessment.$(1).csv"; $(call cawk_log_fail,$(LOGS_PATH)/$(2)/check.$(patsubst run_%,%,$(2)).err,$(call cawk_eval_err_files,$(LOGS_PATH)/$(2))); }; \
+		$(EGREP) -f "$$exc" "$$swap" > "$$tmp"; rc=$$?; \
+		if [ $$rc -gt 1 ]; then rm -f "$$tmp"; m="$$exc holds an invalid regular expression (grep exit $$rc), the results of $(1) cannot be filtered by the exceptions"; $(call cawk_log_fail,$(LOGS_PATH)/$(2)/check.$(patsubst run_%,%,$(2)).err,$(call cawk_eval_err_files,$(LOGS_PATH)/$(2))); fi; \
+		{ $(EGREP) ';error' "$$tmp" || true; } | sort -u > $(REPORT_PATH)/$(2)/assessment.$(1).exceptions.csv || { rm -f "$$tmp"; m="cannot write $(REPORT_PATH)/$(2)/assessment.$(1).exceptions.csv"; $(call cawk_log_fail,$(LOGS_PATH)/$(2)/check.$(patsubst run_%,%,$(2)).err,$(call cawk_eval_err_files,$(LOGS_PATH)/$(2))); }; \
+	else \
+		sort -u "$$swap" > $(REPORT_PATH)/$(2)/assessment.$(1).csv || { m="cannot write $(REPORT_PATH)/$(2)/assessment.$(1).csv"; $(call cawk_log_fail,$(LOGS_PATH)/$(2)/check.$(patsubst run_%,%,$(2)).err,$(call cawk_eval_err_files,$(LOGS_PATH)/$(2))); }; \
+		: > $(REPORT_PATH)/$(2)/assessment.$(1).exceptions.csv; \
+	fi; \
+	rm -f "$$tmp"
+endef
+
+# -------------------------------------------------------------------------------------------
 # MACRO: cawk_chk_local — exceptions filter, local summary report and catalog tails of one supplier
 # -------------------------------------------------------------------------------------------
 # Single-line form (foreach-safe: expansion ends with ';'). Run once cawk_catalog_precompute has run.
 # $(1) = scope/supplier, $(2) = report dir = exceptions dir (repo|run|run_<audit>), $(3) = catalog tmp tag (repo|run|<audit>)
 # -------------------------------------------------------------------------------------------
 define cawk_chk_local_body
-$(EGREP) -v -f $(EXCEPTION_PATH)/$(2)/exceptions.$(1) $(REPORT_PATH)/$(2)/assessment.$(1).csv.swap | sort -u > $(REPORT_PATH)/$(2)/assessment.$(1).csv || true ;\
+$(call cawk_chk_exceptions_split,$(1),$(2)) ;\
 	cat $(REPORT_PATH)/$(2)/assessment.$(1).csv >> $(REPORT_PATH)/$(2)/assessment.all.csv.swap ;\
-	$(EGREP) -f $(EXCEPTION_PATH)/$(2)/exceptions.$(1) $(REPORT_PATH)/$(2)/assessment.$(1).csv.swap | $(EGREP) ';error' | sort -u > $(REPORT_PATH)/$(2)/assessment.$(1).exceptions.csv || true ;\
 	cat $(REPORT_PATH)/$(2)/assessment.$(1).exceptions.csv >> $(REPORT_PATH)/$(2)/assessment.all.exception.csv ;\
 	$(TESTS_COMMON_PATH)/report.gawk $(DATABASE_CIS_INFO) $(REPORT_PATH)/$(2)/assessment.all.deadbeef.csv $(REPORT_PATH)/$(2)/assessment.all.badformat.csv $(REPORT_PATH)/$(2)/assessment.all.crlf.csv $(REPORT_PATH)/$(2)/assessment.$(1).exceptions.csv $(REPORT_PATH)/$(2)/assessment.$(1).csv > $(REPORT_PATH)/$(2)/assessment.$(1).summary.txt 2>$(LOGS_PATH)/$(2)/report_local.$(1).err ;\
-	if [ -s $(LOGS_PATH)/$(2)/report_local.$(1).err ]; then $(ECHO) "cawk error: report.gawk failed for $(1) (see $(LOGS_PATH)/$(2)/report_local.$(1).err) ----"; fi ;\
+	if [ -s $(LOGS_PATH)/$(2)/report_local.$(1).err ]; then m="report.gawk failed for $(1) (see $(LOGS_PATH)/$(2)/report_local.$(1).err)"; $(call cawk_log_msg,error,$(LOGS_PATH)/$(2)/check.$(patsubst run_%,%,$(2)).err); fi ;\
 	$(ECHO) "------------------------" >> $(REPORT_PATH)/$(2)/assessment.$(1).summary.txt ;\
 	$(ECHO) "---- tests purposes ----" >> $(REPORT_PATH)/$(2)/assessment.$(1).summary.txt ;\
 	$(ECHO) "------------------------" >> $(REPORT_PATH)/$(2)/assessment.$(1).summary.txt ;\
@@ -122,7 +151,8 @@ endef
 
 check_repo: check_begin_repo check_integrity check_supplier check_system clean_report_repo $(if $(filter yes,$(SECRETSCAN)),$(DATABASE_PATH)/censor/censor_regex) clean_tmp_repo $(DATABASE_CIS_INFO) exceptions_repo check_deprecated_repo tests_repo
 	$(call cawk_check_start,repo)
-	$(GMAKE) clean_logs_repo FORCE=yes
+	$(call cawk_catalog_stale,$(TESTS_PATH)/repo,$(EXCEPTION_PATH)/repo)
+	$(GMAKE) clean_logs_check_repo FORCE=yes
 	mkdir -p $(LOGS_PATH)/repo
 	$(call cawk_phase_log,$(LOGS_PATH)/repo,repo)
 ifneq ($(strip $(audit)),)
@@ -134,14 +164,15 @@ endif
 	$(GMAKE) archive_repo
 	$(call cawk_check_errors_scan,$(LOGS_PATH)/repo)
 	$(call cawk_check_recap,REPO,repo,,check_repo)
-	@$(call cawk_run_end,repo)
+	@$(call cawk_run_end,repo,check_repo)
 	$(ECHO) "cawk check_repo done ----"
 
 check_run: check_audit check_begin_run check_integrity check_supplier check_system $(if $(strip $(audit)),clean_tmp_audit,clean_tmp_run) $(if $(filter yes,$(SECRETSCAN)),$(DATABASE_PATH)/censor/censor_regex) $(DATABASE_CIS_INFO) exceptions_run check_deprecated_run tests_run
 	$(call cawk_check_start,run$(if $(strip $(audit)),_$(audit)))
+	$(call cawk_catalog_stale,$(TESTS_PATH)/run$(if $(strip $(audit)),_$(strip $(audit))),$(EXCEPTION_PATH)/run$(if $(strip $(audit)),_$(strip $(audit))))
 ifeq ($(strip $(audit)),)
 	$(GMAKE) clean_report_run
-	$(GMAKE) clean_logs_run FORCE=yes
+	$(GMAKE) clean_logs_check_run FORCE=yes
 	mkdir -p $(LOGS_PATH)/run
 	$(call cawk_phase_log,$(LOGS_PATH)/run,run)
 	$(call cawk_check_body,RUN,run,,run,catalog_run,catalog_exceptions_run)
@@ -150,7 +181,7 @@ ifeq ($(strip $(audit)),)
 	$(call cawk_check_recap,RUN,run,,check_run)
 else
 	$(GMAKE) clean_report_run audit=$(audit)
-	$(GMAKE) clean_logs_run FORCE=yes audit=$(audit)
+	$(GMAKE) clean_logs_check_run FORCE=yes audit=$(audit)
 	mkdir -p $(LOGS_PATH)/run_$(audit)
 	$(call cawk_phase_log,$(LOGS_PATH)/run_$(audit),$(audit))
 	$(call cawk_check_body,RUN,run_$(audit),$(audit),$(audit),catalog_run audit=$(audit),catalog_exceptions_run audit=$(audit))
@@ -158,5 +189,5 @@ else
 	$(call cawk_check_errors_scan,$(LOGS_PATH)/run_$(audit))
 	$(call cawk_check_recap,RUN,run_$(audit),$(audit),check_run)
 endif
-	@$(call cawk_run_end,run$(if $(strip $(audit)),_$(strip $(audit))))
+	@$(call cawk_run_end,$(cawk_ctx_tag),check_run)
 	$(ECHO) "cawk check_run done ----"

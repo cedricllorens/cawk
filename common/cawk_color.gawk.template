@@ -1,0 +1,34 @@
+# -------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# the one place of the color of the gawk messages, included by the gawk
+# programs that print a cawk error or warning: @include "common/cawk_color.gawk.template"
+# no placeholder: included as is (like database/common/special_common.gawk.template)
+# -------------------------------------------------------------
+
+# purpose : ----
+# purpose : function cawk_paint(msg, fd)
+# purpose : msg in red (cawk error:) or orange (cawk warning:) when the file descriptor fd (1 or 2) is a terminal, msg unchanged otherwise
+# purpose : gawk cannot test a terminal: ENVIRON["MAKE_TERMOUT"] / ["MAKE_TERMERR"] (set by gmake on a terminal) is a free first filter,
+# purpose : then one system("[ -t fd ]") per fd, memorized, follows the redirections of the recipe (2>file: no color)
+# ----
+function cawk_paint(msg, fd,    code) {
+
+	if (msg ~ /^cawk error:/)
+		code = "31"
+	else if (msg ~ /^cawk warning:/)
+		code = "38;5;208"
+	else
+		return msg
+
+	if (!(fd in cawk_paint_ok)) {
+		cawk_paint_ok[fd] = 0
+		if (ENVIRON["NO_COLOR"] == "" && ENVIRON["TERM"] != "dumb" && (ENVIRON["MAKE_TERMOUT"] != "" || ENVIRON["MAKE_TERMERR"] != ""))
+			cawk_paint_ok[fd] = (system("[ -t " fd " ]") == 0)
+	}
+
+	if (cawk_paint_ok[fd])
+		return "\033[" code "m" msg "\033[0m"
+	return msg
+}

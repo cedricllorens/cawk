@@ -4,7 +4,7 @@ Non-regression of the working copy of the shipped NIST reference (`common/databa
 
 - **Run alone** (from the cawk root): `sh validate/nist-reference/run.sh`
 - **Run by**: `gmake check` (phase `check_validate`, every `validate/*/run.sh`)
-- **Creates**: nothing: the database file and its `.orig` are saved and put back
+- **Creates**: nothing: the database file and its `.orig` are saved and put back (the `.orig` of an older copy is created by the suite and removed)
 - **Needs**: `gmake`
 
 Index of the suites: [../README.md](../README.md).

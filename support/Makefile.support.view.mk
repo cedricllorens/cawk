@@ -2,14 +2,14 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
-# role : report viewing targets (view_repo, view_run, view_run_error...)
+# role : report viewing targets (view_repo, view_run, view_run_error, view_err_repo, view_err_run...)
 # (see CLAUDE.md, Build System Architecture)
 
 
 .PHONY: \
-  view_repo view_repo_error view_run view_run_error
+  view_repo view_repo_error view_run view_run_error view_err_repo view_err_run
 
 
 view_repo: check_supplier
@@ -107,3 +107,14 @@ endif
 endif
 	$(ECHO) "cawk view_run_error done ----"
 
+
+# the cawk error: and cawk warning: lines of the .err of a context (logs/<context>/*.err and the phases not yet moved, logs/phase_err_<context>/*.err), read back: nothing written, nothing cleaned, exit 0
+view_err_repo:
+	sh $(COMMON_PATH)/view_err.sh repo $(VERBOSE) $(LOGS_PATH)/repo/*.err $(LOGS_PATH)/phase_err_repo/*.err
+
+view_err_run: check_audit
+ifeq ($(strip $(audit)),)
+	sh $(COMMON_PATH)/view_err.sh run $(VERBOSE) $(LOGS_PATH)/run/*.err $(LOGS_PATH)/backup.all.err $(LOGS_PATH)/restore.all.err $(LOGS_PATH)/phase_err_run/*.err
+else
+	sh $(COMMON_PATH)/view_err.sh run_$(audit) $(VERBOSE) $(LOGS_PATH)/run_$(audit)/*.err $(LOGS_PATH)/phase_err_run_$(audit)/*.err
+endif

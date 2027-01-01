@@ -1,5 +1,6 @@
 # gitcheck_rm_target.awk — flag the recipe lines whose rm -f removes the target itself (rm -f $@).
 # Allowed: rm -f of pid-tagged temporary files ($@.new.$$$$, $@.tmp.$$$$, ...) removed on failure only.
+# The only exception for the target: the macro cawk_drop_target (support/Makefile.support.mk), failure path of a compile rule.
 # Usage: gawk -f support/gitcheck_rm_target.awk support/Makefile.support*.mk
 {
 	# skip comments; strip the $(...) make calls so that $(basename $@) is not mistaken for $@

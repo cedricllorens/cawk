@@ -28,13 +28,13 @@ port=$(collector_arg port 22)
 timeout=$(collector_arg timeout 20)
 hostkey=$(collector_arg hostkey yes)
 options=$(collector_arg options "")
-collector_valid_host "$host" || { echo "cawk error: scp host=<$host> must be a host name or an IP address ----" >&2; exit 2; }
-collector_valid_name "$user" || { echo "cawk error: scp user=<$user> must be set (letters, digits, dot, dash, underscore) ----" >&2; exit 2; }
-collector_valid_remote_path "$remote_path" || { echo "cawk error: scp remote_path=<$remote_path> must be an absolute directory (letters, digits, dot, dash, underscore, slash) ----" >&2; exit 2; }
-collector_valid_number "$port" || { echo "cawk error: scp port=<$port> must be a number ----" >&2; exit 2; }
-collector_valid_number "$timeout" || { echo "cawk error: scp timeout=<$timeout> must be a number ----" >&2; exit 2; }
-case $hostkey in yes|accept-new) ;; *) echo "cawk error: scp hostkey=<$hostkey> must be yes or accept-new ----" >&2; exit 2 ;; esac
-collector_valid_options "$options" || { echo "cawk error: scp options=<$options> has an unsupported character (words are separated by +) ----" >&2; exit 2; }
+collector_valid_host "$host" || { cawk_echo "cawk error: scp host=<$host> must be a host name or an IP address ----" >&2; exit 2; }
+collector_valid_name "$user" || { cawk_echo "cawk error: scp user=<$user> must be set (letters, digits, dot, dash, underscore) ----" >&2; exit 2; }
+collector_valid_remote_path "$remote_path" || { cawk_echo "cawk error: scp remote_path=<$remote_path> must be an absolute directory (letters, digits, dot, dash, underscore, slash) ----" >&2; exit 2; }
+collector_valid_number "$port" || { cawk_echo "cawk error: scp port=<$port> must be a number ----" >&2; exit 2; }
+collector_valid_number "$timeout" || { cawk_echo "cawk error: scp timeout=<$timeout> must be a number ----" >&2; exit 2; }
+case $hostkey in yes|accept-new) ;; *) cawk_echo "cawk error: scp hostkey=<$hostkey> must be yes or accept-new ----" >&2; exit 2 ;; esac
+collector_valid_options "$options" || { cawk_echo "cawk error: scp options=<$options> has an unsupported character (words are separated by +) ----" >&2; exit 2; }
 
 # an IPv6 address needs brackets in an scp source
 case $host in *:*) src="$user@[$host]:${remote_path%/}/*" ;; *) src="$user@$host:${remote_path%/}/*" ;; esac
@@ -51,7 +51,7 @@ fi
 pulled="$COLLECT_TMP/pulled"
 mkdir -p "$pulled"
 if ! scp "$@" "$src" "$pulled/" > /dev/null 2> "$COLLECT_TMP/err"; then
-	echo "cawk error: scp collection from <$src> failed: $(sed -n 1p "$COLLECT_TMP/err"), previous configurations kept ----" >&2
+	cawk_echo "cawk error: scp collection from <$src> failed: $(sed -n 1p "$COLLECT_TMP/err"), previous configurations kept ----" >&2
 	exit 1
 fi
 

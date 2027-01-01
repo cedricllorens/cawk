@@ -21,6 +21,7 @@ if [ ! -x common/common_hypercube-lib.gawk ]; then
 	[ -x common/common_hypercube-lib.gawk ] || { echo "cawk error: common/common_hypercube-lib.gawk missing after build ----"; exit 1; }
 fi
 
+. common/cawk_tmpdir.sh
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 

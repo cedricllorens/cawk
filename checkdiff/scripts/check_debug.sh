@@ -61,12 +61,12 @@ PHASES_EOF
 generate_phases_file
 
 {
-    echo "cawk check debug started ----"
+    echo "cawk check_debug start ----"
     echo "Timestamp: $(date)"
     echo ""
     gmake check
     echo ""
-    echo "cawk check debug completed ----"
+    echo "cawk check_debug done ----"
     echo "Timestamp: $(date)"
 } | tee "$LOG_FILE"
 

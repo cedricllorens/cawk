@@ -1,0 +1,14 @@
+hostname R1-LOGINAUTH
+!
+line con 0
+ exec-timeout 5 0
+!
+line aux 0
+ exec-timeout 5 0
+ login authentication default
+!
+line vty 0 4
+ login authentication default
+ transport input ssh
+!
+end

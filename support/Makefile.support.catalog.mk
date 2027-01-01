@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : test catalog (database/db_info.txt) and NIST 800-53 mapping and coverage targets
 # (see CLAUDE.md, Build System Architecture)
@@ -20,7 +20,7 @@
 
 catalog_fill_repo:
 	@if [ -d tests/repo ]; then \
-		find tests/repo -type f \( -name "*.m4" -o -name "*.template" -o -name "*.include" \) | sort | while read file; do common/catalog_build_db.gawk repo "$$file"; done ;\
+		$(call cawk_fill_files,tests/repo,\( -name "*.m4" -o -name "*.template" -o -name "*.include" \),common/catalog_build_db.gawk,repo,catalog_fill) ;\
 	else \
 		m="tests/repo directory does not exist"; $(call cawk_phase_err,catalog_dir) ;\
 	fi
@@ -28,13 +28,13 @@ catalog_fill_repo:
 catalog_fill_run:
 ifeq ($(strip $(audit)),)
 	@if [ -d tests/run ]; then \
-		find tests/run -type f \( -name "*.m4" -o -name "*.template" -o -name "*.include" \) | sort | while read file; do common/catalog_build_db.gawk run "$$file"; done ;\
+		$(call cawk_fill_files,tests/run,\( -name "*.m4" -o -name "*.template" -o -name "*.include" \),common/catalog_build_db.gawk,run,catalog_fill) ;\
 	else \
 		m="tests/run directory does not exist"; $(call cawk_phase_err,catalog_dir) ;\
 	fi
 else
 	@if [ -d tests/run_$(audit) ]; then \
-		find tests/run_$(audit) -type f \( -name "*.m4" -o -name "*.template" -o -name "*.include" \) | sort | while read file; do common/catalog_build_db.gawk $(audit) "$$file"; done ;\
+		$(call cawk_fill_files,tests/run_$(audit),\( -name "*.m4" -o -name "*.template" -o -name "*.include" \),common/catalog_build_db.gawk,$(audit),catalog_fill) ;\
 	else \
 		m="tests/run_$(audit) directory does not exist"; $(call cawk_phase_err,catalog_dir) ;\
 	fi
@@ -50,7 +50,7 @@ catalog_build_repo: tests_target_common $(NIST_REFERENCE)
 
 catalog_build_run: tests_target_common $(NIST_REFERENCE)
 	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call cawk_db_refresh,$(DATABASE_PATH)/db_info.txt,$(if $(strip $(audit)),$(strip $(audit)),run),$(GMAKE) catalog_fill_run audit=$(audit)); }
-	$(ECHO) "cawk catalog_build_run$(if $(strip $(audit)), $(audit)) done ----"
+	$(ECHO) "cawk catalog_build_run$(if $(strip $(audit)), audit=$(audit)) done ----"
 
 # the whole file is rebuilt in one section, then the NIST mappings (db_nist_mappings.json, renamed too)
 catalog_build: tests_target_common $(NIST_REFERENCE)
@@ -65,11 +65,11 @@ $(DATABASE_CIS_INFO):
 catalog_build_audit: tests_target_common $(NIST_REFERENCE)
 	@if [ -z "$(audit)" ]; then $(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; exit 1; fi
 	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call cawk_db_refresh,$(DATABASE_PATH)/db_info.txt,$(audit),if [ -d tests/run_$(audit) ]; then $(GMAKE) catalog_fill_run audit=$(audit); fi) && $(GMAKE) catalog_nist_mappings; }
-	$(ECHO) "cawk catalog_build_audit $(audit) done ----"
+	$(ECHO) "cawk catalog_build_audit audit=$(audit) done ----"
 
-catalog_nist_mappings: $(DATABASE_CIS_INFO)
+catalog_nist_mappings: tests_target_common $(DATABASE_CIS_INFO)
 	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(TESTS_COMMON_PATH)/catalog_nist_mappings.gawk $(DATABASE_PATH)/db_info.txt > $(DATABASE_PATH)/db_nist_mappings.json.new.$$$$ && mv -f $(DATABASE_PATH)/db_nist_mappings.json.new.$$$$ $(DATABASE_PATH)/db_nist_mappings.json || { rm -f $(DATABASE_PATH)/db_nist_mappings.json.new.$$$$; exit 1; }; }
-	$(ECHO) "cawk catalog_nist_mappings done - generated $(DATABASE_PATH)/db_nist_mappings.json"
+	$(ECHO) "cawk catalog_nist_mappings done: $(DATABASE_PATH)/db_nist_mappings.json ----"
 
 
 catalog_repo: tests_target_common $(DATABASE_CIS_INFO)
@@ -89,14 +89,23 @@ else
 	@for supplier in $(shell find confs/run_$(audit) -maxdepth 1 -type d -name "confs.*" ! -name "*.censored" | sed 's|.*/confs\.||' | sort | xargs); do \
 		common/catalog_info.gawk $(audit) $$supplier; \
 	done
-	$(ECHO) "cawk catalog_run $(audit) done ----"
+	$(ECHO) "cawk catalog_run audit=$(audit) done ----"
 endif
 
-# working copy of the shipped NIST reference: created when missing, replaced when older than common/database (an old backup restore, a new release), .orig kept once
+# working copy of the shipped NIST reference (same procedure as $(SPECIAL_COMMON), see support/Makefile.support.deprecated.mk):
+# - missing, or identical content with an older date: copied from the shipped one
+# - older and different (an old backup restore): saved once as .orig, replaced, `cawk warning:`
+# - older and a .orig already exists: not replaced, `cawk warning:` at every run until the user destroys the .orig
 $(NIST_REFERENCE): $(NIST_REFERENCE_SRC)
-	@if [ -f "$@" ] && [ ! -f "$@.orig" ]; then cp -p "$@" "$@.orig" || { $(ECHO) "cawk error: cannot save $@.orig ----"; exit 1; }; fi
-	@cp -p "$<" "$@.new.$$$$" && mv -f "$@.new.$$$$" "$@" || { rm -f "$@.new.$$$$"; $(ECHO) "cawk error: cannot copy $< to $@ ----"; exit 1; }
-	@$(ECHO) "cawk $@ updated from $< (missing or older) ----"
+	@if [ -f "$@" ] && ! cmp -s "$<" "$@"; then \
+		if [ -f "$@.orig" ]; then \
+			m="$@ is older than $< and $@.orig already exists, $@ is not replaced: check the differences with $<, then destroy the file and rebuild: rm $@.orig && gmake clean (without it, cawk saves $@ again and replaces it)"; $(call cawk_phase_warn,integrity); exit 0; \
+		fi; \
+		cp -p "$@" "$@.orig" || { m="cannot save $@.orig"; $(call cawk_phase_err,integrity); exit 1; }; \
+		w=1; \
+	fi; \
+	$(call cawk_special_install,$@,$<); $(ECHO) "cawk $@ updated from $< (missing or older) ----"; \
+	if [ -n "$$w" ]; then m="$@ was older than $< and replaced by it, the previous file is kept in $@.orig: $@ is the cawk reference and is not to be edited, check the differences, then destroy the file and rebuild: rm $@.orig && gmake clean"; $(call cawk_phase_warn,integrity); fi
 
 nist_coverage_official: $(NIST_REFERENCE) $(DATABASE_CIS_INFO)
 	@$(ECHO) "NIST 800-53 Coverage Analysis (Official)"
@@ -162,7 +171,7 @@ else
 	@for supplier in $(shell find confs/run_$(audit) -maxdepth 1 -type d -name "confs.*" ! -name "*.censored" | sed 's|.*/confs\.||' | sort | xargs); do \
 		common/catalog_exceptions_info.gawk $(audit) $$supplier; \
 	done
-	$(ECHO) "cawk catalog_exceptions_run $(audit) done ----"
+	$(ECHO) "cawk catalog_exceptions_run audit=$(audit) done ----"
 endif
 
 

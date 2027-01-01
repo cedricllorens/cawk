@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : optional config collectors: collect_run*, database_collect_*, check_collect (they only fill confs/collect_<audit>)
 # (see CLAUDE.md, Build System Architecture)
@@ -120,13 +120,14 @@ database_collect_sync:
 	$(ECHO) "cawk database_collect_sync done ----"
 
 
-collect_run:
+collect_run: check_not_exclusive check_hold_audit.collect_run
 ifeq ($(strip $(audit)),)
 	$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"
 	exit 1
 else
 	mkdir -p $(LOGS_PATH)/run_$(audit)
-	@line=$$($(EGREP) "^$(audit) " $(DATABASE_PATH)/db_collect.txt 2>/dev/null || true); \
+	@: > $(LOGS_PATH)/run_$(audit)/collect.$(audit).err; : > $(LOGS_PATH)/run_$(audit)/collect_tool.$(audit).err; \
+	line=$$($(EGREP) "^$(audit) " $(DATABASE_PATH)/db_collect.txt 2>/dev/null || true); \
 	collector=$$($(ECHO) "$$line" | gawk '{print $$2}'); \
 	if [ -z "$$line" ] || [ "$$collector" = "none" ]; then \
 		$(ECHO) "cawk no collector configured for audit=$(audit) in $(DATABASE_PATH)/db_collect.txt, skip ----"; \
@@ -137,18 +138,19 @@ else
 		paths=$$($(EGREP) "^$(audit) " $(DATABASE_PATH)/db_sync.txt 2>/dev/null | gawk '{print $$2}'); \
 		case ",$$paths," in \
 			*"collect_$(audit)/,"*|*"collect_$(audit),"*) ;; \
-			*) $(ECHO) "cawk error: $(DATABASE_PATH)/db_sync.txt audit=$(audit) sync_paths does not reference ../collect_$(audit)/, the collected configurations will not be synced (run: $(GMAKE) database_collect_sync audit=$(audit)) ----" ;; \
+			*) m="$(DATABASE_PATH)/db_sync.txt audit=$(audit) sync_paths does not reference ../collect_$(audit)/, the collected configurations will not be synced (run: $(GMAKE) database_collect_sync audit=$(audit))"; $(call cawk_flow_log,error,collect,$(audit)) ;; \
 		esac; \
 		if [ ! -f "$$script" ]; then \
-			$(ECHO) "cawk error: $$script does not exist ----"; \
-			exit 1; \
+			m="$$script does not exist"; $(call cawk_flow_fail,collect,$(audit)); \
 		fi; \
 		$(ECHO) "cawk $$script execution ----"; \
 		mkdir -p $$dest; \
-		sh $$script $(audit) $$dest "$$args" 2>$(LOGS_PATH)/run_$(audit)/collect.$(audit).err || { $(ECHO) "cawk error: collector $$collector failed for $(audit), the previous configurations are kept (see $(LOGS_PATH)/run_$(audit)/collect.$(audit).err) ----"; exit 1; }; \
-	fi
-	$(ECHO) "cawk collect_run $(audit) done ----"
+		sh $$script $(audit) $$dest "$$args" 2>$(LOGS_PATH)/run_$(audit)/collect_tool.$(audit).err || { m="collector $$collector failed for $(audit), the previous configurations are kept (see $(LOGS_PATH)/run_$(audit)/collect_tool.$(audit).err)"; $(call cawk_flow_fail,collect,$(audit),$(LOGS_PATH)/run_$(audit)/collect_tool.$(audit).err); }; \
+	fi; \
+	$(call cawk_flow_end,collect,$(audit))
+	$(ECHO) "cawk collect_run audit=$(audit) done ----"
 endif
+	@$(call cawk_flow_release,collect_run)
 
 collect_run_audit:
 	@rc=0; \
@@ -157,5 +159,6 @@ collect_run_audit:
 		[ -n "$$audit" ] || continue; \
 		$(GMAKE) collect_run audit=$$audit || rc=1; \
 	done < $(DATABASE_PATH)/db_collect.txt; \
+	$(call cawk_flow_total,collect); \
 	$(ECHO) "cawk collect_run_audit done ----"; \
 	exit $$rc

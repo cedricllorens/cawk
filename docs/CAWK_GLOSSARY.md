@@ -1,32 +1,45 @@
-<p align="left"><img src="logo/logo-cawk.svg" width="200" alt="cawk"></p>
+<p align="left"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/cawk-lockup-dark.png">
+  <img src="logo/cawk-lockup-light.png" width="300" alt="cawk">
+</picture></p>
 
 # cawk glossary
 
-Every word of cawk in one page, alphabetical. Index of the docs: [README.md](README.md).
+Every word of cawk in one page, alphabetical. Full documentation: [DOCUMENTATION.html](../DOCUMENTATION.html).
 
 | Word | Meaning |
 |---|---|
 | **audit** | A named, isolated workspace (`audit=client1`) with its own tests, confs, exceptions, logs and reports (`tests/run_client1`, `confs/run_client1`...). One audit per customer or per network. Created by `create_audit`, removed by `delete_audit FORCE=yes`. |
+| **special function** | A `<name>_special` hook (`print_err_special`, `rm_semicolon_special`...) that the user defines in `database/common/special_common.gawk.template` and that `common/common.gawk.template` calls when `CAWK_SYSNAME` is set; the file is a working copy of the shipped `common/database/common/special_common.gawk.template` (older = saved as `.orig` then replaced, with a `cawk warning:`). |
 | **assessment** | One run of the tests on the confs: `repo` (demo, self-test), `run` (default work copy) or `run_<audit>` (named audit). |
+| **exclusive operation** | `backup_run*`, `restore_run*` and `migrate`: they run alone (marker `.cawk-lock/exclusive`), refused while an audit is assessed, and everything else is refused while they run |
 | **run marker** | `.cawk-lock/run.<context>` (context = repo, run, run_<audit>): held by the top gmake for a whole assessment (owner = `CAWK_RUN_OWNER`), refuses a second assessment, `delete_audit` and the cleaning of that context; a marker whose owner is dead is ignored. Distinct from the **db lock**, a millisecond critical section around the write of a central database. |
 | **badformat** | A conf with first-level indentation violations: the block tests are unreliable on it. Listed in `assessment.all.badformat.csv`, excluded from the final reports with `BADFORMAT=yes`. |
 | **censor** | Replacement of the secrets of a conf, log or report by a mask, with the regexes of `censor_regex.m4` (`censor_*` targets, `CENSOR_LEVEL=internal\|external`). The censored files are generated aside (`*.censored`) and never read by an assessment. |
-| **check** | `gmake check`: the integrity control of the cawk package itself (compares counters with `checkdiff/checkdiff.old` and runs every suite of `validate/`). Not an audit of your network: that is `check_run`. |
+| **check** | `gmake check`: the integrity control of the cawk package itself (compares counters with `checkdiff/checkdiff.old` and runs every suite of `validate/`). Not an audit of your network: that is `check_run`. Only validates a new cawk package version in an isolated environment, never in production. |
+| **check_git** | `gmake check_git`: the release gate run after `clean_force` (databases, tests, system, directories, extensions, `.orig` files, orthogonality). Only validates a new cawk package version in an isolated environment, never in production. |
+| **check_validate** | `gmake check_validate`: runs every non-regression suite of `validate/` (the `check_validate` phase of `gmake check`). Only validates a new cawk package version in an isolated environment, never in production. |
 | **checkdiff** | The directory holding the reference counters (`checkdiff.old`, moved only by `check_update`) against which `check` compares its new run (`checkdiff.new`). |
 | **collector** | Optional script (`database/collectors/*.collector.sh`: `scp`, `rsync`, `local`) copying the confs of a central system into `confs/collect_<audit>/`. The only place where cawk may touch the network, never called by an assessment. |
+| **color** | A `cawk error:` line is shown in red and a `cawk warning:` line in orange when the output is a terminal, never in a file, a pipe or `$(...)`; no variable, `NO_COLOR` set or `TERM=dumb` switches it off. Emitters: `$(ECHO)` (recipes, `common/cawk_echo.sh`), `cawk_echo` / `cawk_cat` (`common/cawk_color.sh`), `cawk_paint` (`common/cawk_color.gawk.template`). |
 | **common/** | The cawk SYSTEM side: libraries, scripts and reference files shipped with each version, replaced by an update, not to be edited. |
 | **conf** | The configuration text file of ONE device, named after the device (`r1.cfg`). |
 | **CRLF** | A conf saved in windows format (`\r\n`): the end-of-line regexes of the tests no longer match, so these confs are excluded from the reports by default (`CRLF=yes`). |
-| **database/** | The USER side: flat files (`db_sync.txt`, `db_collect.txt`, `db_email.txt`, `db_postaudit.txt`...), scripts and rules edited by the user, saved by `backup_run*`, never rewritten by a new version. `db_info.txt` and `censor_regex` are generated, never edited by hand. |
+| **database/** | The USER side: flat files (`db_sync.txt`, `db_collect.txt`, `db_email.txt`, `db_preaudit.txt`, `db_postaudit.txt`...), scripts and rules edited by the user, saved by `backup_run*`, never rewritten by a new version. `db_info.txt` and `censor_regex` are generated, never edited by hand. |
 | **data_set** | The evolution of a named audit: one file per date in `database/data_set/run_<audit>/`, written by `check_run audit=` and shown in the html report. |
 | **deadbeef** | A stale conf (modification date older than `DEADBEEF_THRESHOLD_DAYS`, default 30). Separated in `assessment.all.deadbeef.csv`, excluded from the scores with `DEADBEEF=yes`. |
+| **error summary** | The kinds of line printed at the end of `check_repo`, `check_run`, `sync_run`, `tests_repo`, `tests_run`, `tests_common`, `database_target_sh`, `check_test*` and `check_confs`: `cawk err summary : N error line(s)[, M warning line(s)] in K file(s)` then one `cawk err file : <path> (n)` (or `(E error, W warning)` when a warning exists) per `.err` file. In a `.err`, a line starting with `cawk warning:` is a warning, any other non empty line an error; nothing is printed when there is none (`common/err_summary.sh`); read back later by `gmake view_err_repo`, `gmake view_err_run` and `gmake view_err_run audit=<name>` (`common/view_err.sh`, read only); on a terminal each line is red when it counts an error, orange when it counts only warnings, plain otherwise. |
+| **`.err` of the flow** | The file holding, with no color, every `cawk error:` and `cawk warning:` a flow shows: `logs/<context>/check.<tag>.err` for `check_repo`, `check_run`, `check_run audit=`, `logs/run_<audit>/<flow>.<audit>.err` for `sync_run`, `preaudit_run`, `postaudit_run`, `collect_run`, `sync_psirt`, `sync_teststoconfs_run`, `sync_exceptionstoconfs_run` and `email_send`. Errors and warnings are together in the file, with the stderr of the script of the flow. |
 | **error_line** | The 3rd column of a finding: the configuration line concerned. It can hold a secret, hence `SECRETSCAN`. |
 | **exception** | A documented decision to accept a finding (id, approver, date, reason), written in `exceptions/<context>/exceptions.<supplier>.m4` with `m4_cawk_exception()` and applied when the report is built. |
 | **hypercube / rules cube** | The engine (`common/common_hypercube-lib.gawk`) of the `acl_configconsistency_set` tests: finds redundant or inconsistent ACL rules by comparing boxes of addresses, ports, protocols. |
 | **inventory** | The list of the devices (and their OS version) used by the sync scope and by the PSIRT tests. |
 | **m4** | The GNU macro processor expanding `*.gawk.m4` (block macros), `*.gawk.include.m4` (PSIRT macros), the exceptions and the censor rules. |
 | **NIST 800-53** | The control catalog every test is mapped to (`@nist800-53_ref`), used by the coverage reports (`db_nist800-53.txt`, copied from `common/database/`). |
+| **tool error file** | `<flow>_tool.<audit>.err` (`collect_tool`, `backup_tool`, `restore_tool`): the stderr of a third-party tool of a flow (`scp`, `rsync`, `tar`), apart from the `.err` of the flow because those tools write to stderr when all is well; read when the flow `.err` says the tool failed, ignored by `view_err_*` and by the counters of `check_run` |
+| **phase error file** | `<phase>.err`: `compile` (tests), `script` (`*.script`), `checkdiff` (`checkdiff/scripts`), `censor`, `integrity`, `catalog_dir`, `exceptions_dir`, `deprecated`. Written in `logs/phase_err_<context>/` while the phases run, moved by `check_repo` / `check_run` to `logs/<context>/<phase>.<name>.err`. A failed compilation writes its line here with exit status 0, except the censor rule (exit status not 0). |
 | **PSIRT** | Vendor security advisories. A PSIRT test detects a vulnerable OS version plus the configuration that exposes it. Status `psirt`. Shipped ones are `FAKE` (fake `CVEyyy` ids). `PSIRT_ONLY=yes` runs only these, `STANDARD_ONLY=yes` skips them. |
+| **preaudit / postaudit** | Your own scripts run for a named audit, `database/scripts/database_preaudit.script.sh` before the audit (ticket, maintenance window, VPN...) by `preaudit_run audit=`, `database_postaudit.script.sh` after it (ticket, archive, notification...) by `postaudit_run audit=`; a script runs only for an audit listed in `db_preaudit.txt` / `db_postaudit.txt` (else `cawk warning:`, skipped, no failure), `*_run_audit` runs it for every audit of the database; never run by `check`, `check_repo` or `check_run`. |
 | **repo / run** | `tests/repo` and `confs/repo` are the shipped reference and demo (source of truth, self-test with `check_repo`); `run` is your editable default copy. |
 | **risk level** | `high`, `medium`, `low` for a security item; `info` for an audit item. |
 | **scope** | The device allow-list of a sync (`database/sync_scopes/<audit>_inventory_sync_scope.txt`): an empty file or `none` = every file found. |

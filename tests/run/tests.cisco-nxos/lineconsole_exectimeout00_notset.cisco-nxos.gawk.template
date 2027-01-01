@@ -1,0 +1,49 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : lineconsole_exectimeout00_notset.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <line console exec-timeout 0> is not set
+# @description : an exec-timeout of 0 disables the console session timeout and can leave an unattended console session open indefinitely
+# @actions : set a proper exec-timeout value on line console and remove <exec-timeout 0> (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : AC-11 | Access Control | Ensure session lock is configured
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+	inblock = 0;
+}
+
+/^line console/ {
+	inblock = 1;
+	next;
+}
+
+/^([^[:space:]]|$)/ {
+	inblock = 0;
+}
+
+inblock && /^[[:space:]]+exec-timeout 0([[:space:]]|$)/ {
+	print_err("lineconsole_exectimeout00_notset.cisco-nxos.gawk",$0,FNR,"medium","error");
+	pass = 0;
+}
+
+ENDFILE {
+	if ( pass ) print_err("lineconsole_exectimeout00_notset.cisco-nxos.gawk","<line console exec-timeout 0> is not set",0,"medium","pass");
+}
+
+END {
+}

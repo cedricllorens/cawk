@@ -65,11 +65,8 @@ RUN cp /usr/share/zoneinfo/Europe/Paris /etc/localtime && \
 # ----
 # Copy non-persistent data locally
 # ----
-COPY AUTHORS.md /app/cawk
 COPY ChangeLog.md /app/cawk
-COPY CODE_OF_CONDUCT.md /app/cawk
-COPY CONTRIBUTING.md /app/cawk
-COPY SECURITY.md /app/cawk
+COPY DOCUMENTATION.html /app/cawk
 COPY CLAUDE.md /app/cawk
 COPY checkdiff /app/cawk/checkdiff
 COPY common /app/cawk/common

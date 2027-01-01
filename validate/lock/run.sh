@@ -6,7 +6,8 @@
 #               exit 1 is at CAWK_LOCK_TIMEOUT (0 = never), CAWK_LOCK_WAIT=no fails at
 #               once, a lock whose pid is dead is stolen at once, CAWK_LOCK_HELD skips
 #               the acquire and never removes a foreign lock, cawk_lock_guard refuses
-#               the all-audits targets while another run holds a lock
+#               the all-audits targets while another run holds a lock, check_database
+#               takes the db lock in read (refused with CAWK_LOCK_WAIT=no while held)
 # Usage       : gmake check_validate   (or: sh validate/lock/run.sh, from the cawk root)
 # Note        : the real macros are tested through a mini makefile built in mktemp -d,
 #               with CAWK_LOCK_DIR pointed at the temporary directory
@@ -19,6 +20,7 @@ fi
 command -v gmake > /dev/null 2>&1 || { echo "cawk error: gmake not found ----"; exit 1; }
 
 ROOT=$(pwd)
+. common/cawk_tmpdir.sh
 W=$(mktemp -d) || exit 1
 trap 'rm -rf "$W"' EXIT
 trap 'exit 1' INT TERM
@@ -193,6 +195,18 @@ wait $bg
 t "refresh: the file was never empty, headerless or without its untouched lines (reader loop)" test $bad -eq 0
 t "refresh: lines of B replaced, the others kept" test "$(tr '\n' ' ' < "$W/db.txt")" = "audit;x A;1 B;new "
 t "refresh: no temporary file left" test -z "$(ls "$W" | grep 'db.txt.new')"
+
+# 12 check_database takes the db lock in read: with a living pid holding it and CAWK_LOCK_WAIT=no it fails at
+#    once (temporary CAWK_LOCK_DIR: the check itself does not run); with the real lock dir free it runs.
+#    Its verdict on the shared databases is not tested: a suite running in parallel may leave them invalid for a
+#    moment without the lock (sync-scope removes its scope file), only the check reaching its end is
+echo "$$ lock_test 0" > "$W/locks/db.lock"   # $$ of this script is alive
+out=$(gmake --no-print-directory check_database CAWK_LOCK_DIR="$W/locks" CAWK_LOCK_WAIT=no 2>&1); rc=$?
+t "check_database with a held db lock and CAWK_LOCK_WAIT=no exits non-zero" test $rc -ne 0
+t "check_database held-lock error message" printf '%s\n' "$out" | grep -q 'cawk error: lock db held by pid .* (CAWK_LOCK_WAIT=no) ----'
+rm -f "$W/locks/db.lock"
+gmake --no-print-directory check_database > "$W/12.log" 2>&1
+t "check_database acquires the db lock and runs when it is free" grep -E -q 'cawk check_database done ----|cawk error: check_database found badly formatted lines' "$W/12.log"
 
 echo "cawk lock : $pass pass, $fail NOK ----"
 [ "$fail" -eq 0 ]

@@ -32,6 +32,17 @@ for t in check_run tests_run tests_check_nok view_run view_run_error censor_run 
 done
 [ ! -e reports/run_$AUDIT ] || nok "reports/run_$AUDIT created"
 
+# 2a audit= given empty or blank: refused by check_audit with the usage; no audit= stays valid (context run)
+for v in '' '   '; do
+	out=$(gmake check_audit audit="$v" 2>&1); rc=$?
+	[ $rc -ne 0 ] || nok "check_audit audit=<$v> exits 0"
+	echo "$out" | grep -q '^cawk error: audit= must be set (usage: gmake <target> audit=<name>, list the audits with: gmake list_audit) ----' || nok "check_audit audit=<$v>: no explicit message"
+done
+gmake check_audit > /dev/null 2>&1 || nok "check_audit without audit= fails"
+# a regex is never matched against the list of the audits
+out=$(gmake check_audit audit='.*' 2>&1); rc=$?
+[ $rc -ne 0 ] && echo "$out" | grep -q '^cawk error: audit \.\* does not exist' || nok "check_audit audit=.* accepted"
+
 # 2b numeric and yes/no options: explicit cawk error, never a shell error
 for kv in MAKE_FILES_PER_TARGET=abc MAKE_FILES_PER_TARGET_PSIRT=abc MAKE_FILES_PER_TARGET_MAX=abc CAWK_LOCK_POLL=abc CAWK_LOCK_TIMEOUT=abc VERBOSE=maybe COLLECT=maybe ALL_ARCHIVE=maybe CAWK_LOCK_WAIT=maybe; do
 	out=$(gmake check_supplier $kv 2>&1); rc=$?
@@ -89,6 +100,10 @@ sep=$(gmake help all HELP_NOLOGO=yes 2>&1 | grep -c '^# == CAWK ')
 out=$(gmake status audit=$AUDIT 2>&1); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q "^cawk error: audit $AUDIT does not exist" || nok "status of an unknown audit"
 gmake create_audit audit=zz_messages_status > /dev/null 2>&1 || nok "cannot create the audit zz_messages_status"
+gmake check_audit audit=zz_messages_status > /dev/null 2>&1 || nok "check_audit of an audit listed by list_audit fails"
+# exact name only: a prefix of an existing audit is not an audit
+out=$(gmake check_audit audit=zz_messages_stat 2>&1); rc=$?
+[ $rc -ne 0 ] && echo "$out" | grep -q '^cawk error: audit zz_messages_stat does not exist' || nok "check_audit accepts a prefix of an existing audit"
 out=$(gmake status audit=zz_messages_status 2>&1) || nok "status of an existing audit failed"
 for k in 'confs      :' 'tests      :' 'assessment : none yet' 'exceptions :' 'censored   :' 'next step  : gmake clean check_run view_run audit=zz_messages_status'; do
 	echo "$out" | grep -q "^  $k" || nok "status misses <$k>"
@@ -113,6 +128,7 @@ out=$(gmake clean_tmp psirt_only=yes CENSOR_LEVL=external 2>&1); rc=$?
 out=$(gmake clean_tmp PSIRT_ONLY=no audit=zz_messages_unknown FORCE=yes args=host=1.2.3.4,user=a,remote_path=/x HELP_NOLOGO=yes 2>&1); echo "$out" | grep -q 'unknown option' && nok "a valid option or parameter is reported as unknown"
 
 # 10 database_view_*: an incomplete line is shown with default values, never an error (the strict format check is check_database)
+. common/cawk_tmpdir.sh
 DBV=$(mktemp -d) || nok "cannot create a temporary database directory"
 printf 'c1 /conf/ .*sw.* none cisco-ios _x none\nc2 /conf/\nc3\n' > "$DBV/db_sync.txt"
 printf 'c1 a@x.com cc@x.com\nc2\n' > "$DBV/db_email.txt"

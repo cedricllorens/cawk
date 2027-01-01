@@ -4,7 +4,8 @@
 # Purpose     : Non-regression of the default sync scope created with an audit
 #               (database/sync_scopes/<audit>_inventory_sync_scope.txt, db_sync.txt field 4)
 # Usage       : gmake check_validate   (or: sh validate/sync-scope/run.sh, from the cawk root)
-# Note        : a temporary audit is created and deleted ; db_sync.txt is verified unchanged at the end
+# Note        : a temporary audit is created and deleted ; its line is removed from db_sync.txt at the end
+#               Runs in turn, not in VALIDATE_PARALLEL: the missing scope file case leaves db_sync.txt invalid for a moment
 #==============================================================================
 
 AUDIT=scopetest
@@ -14,20 +15,24 @@ if [ ! -f Makefile ] || [ ! -d validate/sync-scope ]; then
 	echo "cawk error: run this script from the cawk root ----"
 	exit 2
 fi
-if [ -d "reports/run_$AUDIT" ]; then
-	echo "cawk error: audit $AUDIT already exists, delete it first ----"
-	exit 2
-fi
+# leftover of an interrupted previous run (clean never removes the run_<audit> directories): delete it first,
+# so create_audit below never fails on "already exists"
+gmake delete_audit_force audit=$AUDIT FORCE=yes > /dev/null 2>&1 || true
+for d in "tests/run_$AUDIT" "exceptions/run_$AUDIT" "confs/run_$AUDIT" "reports/run_$AUDIT"; do
+	if [ -e "$d" ] || [ -L "$d" ]; then
+		echo "cawk error: audit $AUDIT leftover ($d is present) and could not be deleted, remove $d then rerun ----"
+		exit 2
+	fi
+done
 
+. common/cawk_tmpdir.sh
 W=$(mktemp -d) || exit 2
 pass=0
 fail=0
-[ -f database/db_sync.txt ] && cp -p database/db_sync.txt "$W/db_sync.before"
 
 cleanup() {
-	gmake delete_audit audit=$AUDIT FORCE=yes > /dev/null 2>&1
+	gmake delete_audit_force audit=$AUDIT FORCE=yes > /dev/null 2>&1
 	rm -f "$SCOPE"
-	if [ -f "$W/db_sync.before" ]; then cp -p "$W/db_sync.before" database/db_sync.txt; fi
 	rm -rf "$W"
 }
 trap cleanup EXIT
@@ -93,6 +98,7 @@ t "same name in two paths: no error logged" test ! -s "logs/run_$AUDIT/sync_cawk
 : > "$SCOPE"
 gmake delete_audit audit=$AUDIT FORCE=yes > /dev/null 2>&1
 tn "delete_audit removes the default scope file" test -e "$SCOPE"
+tn "delete_audit removes the audit line of db_sync.txt" grep -q "^$AUDIT " database/db_sync.txt
 
 echo "cawk sync-scope : $pass pass, $fail NOK ----"
 [ "$fail" -eq 0 ]

@@ -2,9 +2,10 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
-# role : git targets (gitcommit, gitpush, gitcheck*...): every one but gitcheck* requires FORCE=yes
+# role : git targets (gitcommit, gitpush, ...) and the release gate check_git: every git* target requires FORCE=yes, check_git does not
+# check_git only validates a new cawk package version in an isolated environment (it runs clean clean_force), never in production
 # (see CLAUDE.md, Build System Architecture)
 
 
@@ -22,7 +23,7 @@
 # ------------------------------------------------------------
 
 .PHONY: \
-  gitcheck gitcheck_orthogonality gitcommit gitinstallcicd gitpush  \
+  check_git gitcheck_orthogonality gitcommit gitinstallcicd gitpush  \
   gitpushtag gitnewbranch gitpushbranch \
   gitpr gitprmerge gitmasterupdate \
   git_branch_master_check git_branch_not_master_check
@@ -73,7 +74,7 @@ gitcheck_orthogonality:
 	done; \
 	report "test sources with invalid @risk_level (high|medium|low|info)" "$$(find tests/repo -type f \( $$srcs \) -exec grep -H -m1 '^# @risk_level' {} + | \
 		awk -F' : ' '{ n = split($$2, a, / *\| */); for (i = 1; i <= n; i++) { x = a[i]; gsub(/^ +| +$$/, "", x); if (x !~ /^(high|medium|low|info)$$/) { sub(/:.*/, "", $$1); print $$1 " -> " x; break } } }')"; \
-	report "%SED_*% placeholders used but not defined in support/tests.sed" "$$(grep -rhoE '%SED_[A-Z0-9_]+%' tests/repo common m4 --include='*.template' --include='*.m4' --include='*.include' 2>/dev/null | sort -u | grep -v '^%SED_VAR%$$' | \
+	report "%SED_*% placeholders used but not defined in support/tests.sed" "$$(grep -rhoE '%SED_[A-Z0-9_]+%' tests/repo common m4 --include='*.template' --include='*.m4' --include='*.include' 2>/dev/null | sort -u | grep -Ev '^%SED_(VAR|ROOT_PATH)%$$' | \
 		while read -r p; do grep -qF "$$p" support/tests.sed || $(ECHO) "$$p"; done)"; \
 	pathdiff=""; \
 	for v in CONFS_PATH COMMON_PATH BACKUP_PATH DATABASE_PATH LOGS_PATH REPORT_PATH EXCEPTION_PATH TESTS_PATH TESTS_COMMON_PATH TESTS_SYSTEM TESTS_TMP; do \
@@ -112,22 +113,26 @@ gitcheck_orthogonality:
 	for f in support/Makefile.support*.mk; do \
 		b=$$(gawk -f support/gitcheck_rm_target.awk "$$f"); \
 		[ -z "$$b" ] || badrm="$$badrm$$b\n"; done; \
-	report "a recipe removes its target with rm -f $$@ (use a pid-tagged tmp file and mv, never rm -f $$@)" "$$(printf '%b' "$$badrm")"; \
+	report "a recipe removes its target with rm -f \$$@ (use a pid-tagged tmp file and mv; on a compile failure only, cawk_drop_target)" "$$(printf '%b' "$$badrm")"; \
 	exit $$rc
 	$(ECHO) "cawk gitcheck_orthogonality done ----"
 
-gitcheck: tests_target_common
+# check_git : release gate, run in an isolated copy of the package, never in production
+check_git: tests_target_common check_archive_guard
 	$(GMAKE) clean clean_force FORCE=yes
+	$(GMAKE) clean clean_archive_force ALL_ARCHIVE=yes FORCE=yes
 	
 	$(ECHO) ""
 	@$(ECHO) "\033[31m================================================== : start check databases\033[0m"
 	$(RM) -f $(DATABASE_PATH)/db_info.txt
 	$(RM) -f $(DATABASE_PATH)/db_exception.txt
 	$(RM) -f $(DATABASE_PATH)/db_email.txt
+	$(RM) -f $(DATABASE_PATH)/db_preaudit.txt
 	$(RM) -f $(DATABASE_PATH)/db_postaudit.txt
 	$(RM) -f $(DATABASE_PATH)/db_sync.txt
 	$(RM) -f $(DATABASE_PATH)/db_nist_mappings.json
 	touch $(DATABASE_PATH)/db_email.txt
+	touch $(DATABASE_PATH)/db_preaudit.txt
 	touch $(DATABASE_PATH)/db_postaudit.txt
 	touch $(DATABASE_PATH)/db_sync.txt
 	touch $(DATABASE_PATH)/db_info.txt
@@ -287,7 +292,7 @@ gitcheck: tests_target_common
 	$(ECHO) ""
 	@$(ECHO) "\033[31m================================================== : start update Makefile.support.vars.mk with CAWK_RELEASE = $(CAWK_RELEASE)\033[0m"
 	@$(ECHO) "\033[31m================================================== : end update Makefile.support.vars.mk with CAWK_RELEASE = $(CAWK_RELEASE)\033[0m"
-	@$(ECHO) "cawk gitcheck done ----"
+	@$(ECHO) "cawk check_git done ----"
 
 
 # ------------------------------------------------------------

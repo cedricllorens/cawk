@@ -1,9 +1,11 @@
 #!/bin/sh
+# color of the cawk messages, only on a terminal (common/cawk_color.sh, plain echo when it is not found)
+if [ -f common/cawk_color.sh ]; then . common/cawk_color.sh; else cawk_echo() { echo "$@"; }; fi
 # ------------------------------------------------------------
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 #
 # Explain why the last "gmake check_track" is NOK: which phases differ from
@@ -19,8 +21,8 @@ REF="$TRACK_DIR/ref"
 REPORT="$TRACE/report.txt"
 TMP="$TRACE/.explain.$$"
 
-[ -f checkdiff/checkdiff.new ] && [ -f checkdiff/checkdiff.old ] || { echo "cawk error: checkdiff.new or checkdiff.old missing, run gmake check_track first ----"; exit 1; }
-[ -f "$TRACE/trace.tsv" ] || { echo "cawk error: $TRACE/trace.tsv missing, run gmake check_track first ----"; exit 1; }
+[ -f checkdiff/checkdiff.new ] && [ -f checkdiff/checkdiff.old ] || { cawk_echo "cawk error: checkdiff.new or checkdiff.old missing, run gmake check_track first ----"; exit 1; }
+[ -f "$TRACE/trace.tsv" ] || { cawk_echo "cawk error: $TRACE/trace.tsv missing, run gmake check_track first ----"; exit 1; }
 
 trap 'rm -f "$TMP".*' EXIT
 
@@ -36,14 +38,14 @@ if [ -f "$TRACE/last.txt" ]; then
 fi
 
 # phases that differ, with the command and exit status recorded by the trace
-gawk -F'\t' '
+gawk -i common/cawk_color.gawk.template -F'\t' '
 	FILENAME == ARGV[1] { cmd[$1] = $4; rc[$1] = $5; last = $1; next }
 	FILENAME == ARGV[2] { new[FNR] = $0; newnb = FNR; next }
 	{ old[FNR] = $0; if (FNR > oldnb) oldnb = FNR }
 	END {
 		nb = (newnb > oldnb ? newnb : oldnb)
 		if (last > nb) nb = last
-		if (last != newnb) printf "cawk warning: trace.tsv holds %d phases, checkdiff.new holds %d counters, the run stopped midway or the trace is incomplete ----\n", last, newnb
+		if (last != newnb) print cawk_paint(sprintf("cawk warning: trace.tsv holds %d phases, checkdiff.new holds %d counters, the run stopped midway or the trace is incomplete ----", last, newnb), 1)
 		ndiff = 0
 		for (i = 1; i <= nb; i++)
 			if (new[i] != old[i]) {
@@ -73,12 +75,12 @@ if [ -f "$REF/trace.tsv" ]; then
 		}
 	' "$REF/trace.tsv" "$TRACE/trace.tsv" > "$TMP.changed"
 	stale_warning=$(grep '^cawk warning:' "$TMP.changed")
-	[ -n "$stale_warning" ] && { echo "$stale_warning"; echo "------------------------------------------------------"; }
+	[ -n "$stale_warning" ] && { cawk_echo "$stale_warning"; echo "------------------------------------------------------"; }
 	grep -v '^cawk warning:' "$TMP.changed" > "$TMP.pairs"
 	if [ -s "$TMP.pairs" ]; then
 		while IFS='	' read -r p cur refh; do
 			echo "phase $p: counted content changed against the reference (< reference, > current)"
-			gzip -dc "$REF/snap/$refh.gz" > "$TMP.ref" 2>/dev/null || { echo "cawk error: reference snapshot $REF/snap/$refh.gz missing ----"; continue; }
+			gzip -dc "$REF/snap/$refh.gz" > "$TMP.ref" 2>/dev/null || { cawk_echo "cawk error: reference snapshot $REF/snap/$refh.gz missing ----"; continue; }
 			gzip -dc "$TRACE/snap/$cur.gz" > "$TMP.cur"
 			diff "$TMP.ref" "$TMP.cur" | head -n 40
 		done < "$TMP.pairs"

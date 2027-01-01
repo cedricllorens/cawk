@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : censoring of the confs, logs and reports (censor_*, clean_censor_*, censor_check)
 # (see CLAUDE.md, Build System Architecture)
@@ -65,15 +65,16 @@ define cawk_censor_dir
 	$(ECHO) "cawk censor $(1) -> $(1).censored ($$(find "$(1).censored" -maxdepth 1 -type f | wc -l) files, CENSOR_LEVEL=$(strip $(CENSOR_LEVEL))) ----"
 endef
 
-censor_repo: check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
+censor_repo: check_hold_repo.censor_repo check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 	@if [ ! -d "$(CONFS_PATH)/repo" ]; then \
 		$(ECHO) "cawk error: $(CONFS_PATH)/repo directory does not exist ----" ; \
 		exit 1 ; \
 	fi
 	$(call cawk_censor_confs,$(CONFS_PATH)/repo)
 	$(ECHO) "cawk censor_repo done ----"
+	@$(call cawk_repo_release,censor_repo)
 
-censor_run: check_audit check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
+censor_run: check_audit check_hold.censor_run check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 ifeq ($(strip $(audit)),)
 	@if [ ! -d "$(CONFS_PATH)/run" ]; then \
 		$(ECHO) "cawk error: $(CONFS_PATH)/run directory does not exist (fill it with: $(GMAKE) sync_run) ----" ; \
@@ -87,8 +88,9 @@ else
 		exit 1 ; \
 	fi
 	$(call cawk_censor_confs,$(CONFS_PATH)/run_$(audit))
-	$(ECHO) "cawk censor_run $(audit) done ----"
+	$(ECHO) "cawk censor_run audit=$(audit) done ----"
 endif
+	@$(call cawk_flow_release,censor_run)
 
 censor_run_audit: check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 	@count=$$($(RUN_DIRS_FIND) | wc -l); \
@@ -178,20 +180,22 @@ censor_check: check_censor_core check_supplier tests_target_common $(DATABASE_PA
 		CENSOR_LEVEL="$(strip $(CENSOR_LEVEL))" CENSOR_MODE=check $(TESTS_COMMON_PATH)/censor.gawk "$(strip $(in))" \
 			|| { $(ECHO) "cawk error: censor_check found a secret in $(strip $(in)) ----"; exit 1; }; \
 	fi
-	$(ECHO) "cawk censor_check $(strip $(in)) done ----"
+	$(ECHO) "cawk censor_check in=$(strip $(in)) done ----"
 
-censor_logs_repo: check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
+censor_logs_repo: check_hold_repo.censor_logs_repo check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 	$(call cawk_censor_dir,$(LOGS_PATH)/repo)
 	$(ECHO) "cawk censor_logs_repo done ----"
+	@$(call cawk_repo_release,censor_logs_repo)
 
-censor_logs_run: check_audit check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
+censor_logs_run: check_audit check_hold.censor_logs_run check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 ifeq ($(strip $(audit)),)
 	$(call cawk_censor_dir,$(LOGS_PATH)/run)
 	$(ECHO) "cawk censor_logs_run done ----"
 else
 	$(call cawk_censor_dir,$(LOGS_PATH)/run_$(audit))
-	$(ECHO) "cawk censor_logs_run $(audit) done ----"
+	$(ECHO) "cawk censor_logs_run audit=$(audit) done ----"
 endif
+	@$(call cawk_flow_release,censor_logs_run)
 
 censor_logs_run_audit: check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 	@count=$$($(RUN_DIRS_FIND) | wc -l); \
@@ -204,18 +208,20 @@ censor_logs_run_audit: check_censor_core check_supplier tests_target_common $(DA
 	fi
 	$(ECHO) "cawk censor_logs_run_audit done ----"
 
-censor_report_repo: check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
+censor_report_repo: check_hold_repo.censor_report_repo check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 	$(call cawk_censor_dir,$(REPORT_PATH)/repo)
 	$(ECHO) "cawk censor_report_repo done ----"
+	@$(call cawk_repo_release,censor_report_repo)
 
-censor_report_run: check_audit check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
+censor_report_run: check_audit check_hold.censor_report_run check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 ifeq ($(strip $(audit)),)
 	$(call cawk_censor_dir,$(REPORT_PATH)/run)
 	$(ECHO) "cawk censor_report_run done ----"
 else
 	$(call cawk_censor_dir,$(REPORT_PATH)/run_$(audit))
-	$(ECHO) "cawk censor_report_run $(audit) done ----"
+	$(ECHO) "cawk censor_report_run audit=$(audit) done ----"
 endif
+	@$(call cawk_flow_release,censor_report_run)
 
 censor_report_run_audit: check_censor_core check_supplier tests_target_common $(DATABASE_PATH)/censor/censor_regex
 	@count=$$($(RUN_DIRS_FIND) | wc -l); \

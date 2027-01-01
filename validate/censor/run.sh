@@ -3,7 +3,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 #
 # non-regression of database/censor/censor_regex.m4 : every line of validate/censor/cases.tsv is censored by
@@ -22,6 +22,7 @@
 
 cd "$(dirname "$0")/../.." || exit 1
 
+. common/cawk_tmpdir.sh
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

@@ -4,6 +4,7 @@
 
 version 10.6(1) Bios:version 05.52
 hostname nx-dc04
+system login block-for 100 attempts 2 within 60
 vdc nx-dc04 id 1
   limit-resource vlan minimum 16 maximum 4094
 

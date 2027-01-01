@@ -39,6 +39,7 @@ while [ $i -le $N ]; do
 	i=$((i + 1))
 done
 
+. common/cawk_tmpdir.sh
 W=$(mktemp -d) || exit 1
 cleanup() {
 	for a in $AUDITS; do gmake delete_audit audit=$a FORCE=yes > /dev/null 2>&1; done

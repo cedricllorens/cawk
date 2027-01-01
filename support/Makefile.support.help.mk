@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : help (gmake help, help SECTION, help all, help topic=WORD) and the unknown target message
 # (see CLAUDE.md, Build System Architecture)
@@ -90,9 +90,10 @@ help_list:
 	$(ECHO) "# checks      : run the assessments, the controls they run and the cawk self-test (check)"
 	$(ECHO) "# view        : view the reports and the errors"
 	$(ECHO) "# email       : email notification of an audit"
-	$(ECHO) "# postaudit   : post-audit commands"
+	$(ECHO) "# preaudit    : pre-audit commands (your script, before the audit)"
+	$(ECHO) "# postaudit   : post-audit commands (your script, after the audit)"
 	$(ECHO) "# backup      : backup, restore, migrate, update_custom_run"
-	$(ECHO) "# database    : the cawk databases (sync, email, postaudit, collect, scripts, information, exceptions)"
+	$(ECHO) "# database    : the cawk databases (sync, email, preaudit, postaudit, collect, scripts, information, exceptions)"
 	$(ECHO) "# catalog     : test catalog and NIST mapping"
 	$(ECHO) "# roles       : roles and permissions"
 	$(ECHO) "# git         : release workflow"
@@ -105,7 +106,7 @@ help_list:
 	$(ECHO) "#     - ~/.bashrc, to keep it everywhere: export CAWK_HOME=<cawk root>"
 	$(ECHO) "#       then source \"\$$CAWK_HOME/support/cawk-completion.bash\""
 	$(ECHO) "#     - $(GMAKE) <TAB><TAB> lists the targets, then audit=<TAB> lists the audits"
-	$(call cawk_help_sub,quick start (details: QUICK.md))
+	$(call cawk_help_sub,quick start (details: DOCUMENTATION.html))
 	$(ECHO) "# $(GMAKE) create_audit audit=client1              : create the audit (once)"
 	$(ECHO) "# $(GMAKE) sync_run audit=client1                  : bring the configurations of the audit"
 	$(ECHO) "# $(GMAKE) clean check_run view_run audit=client1  : assess and read the report"
@@ -155,31 +156,34 @@ help_main:
 	$(ECHO) "# $(GMAKE) check_system : silent system check, prerequisite of check_repo / check_run"
 	$(ECHO) "#     - only a cawk error: line on NOK, always exit 0"
 	$(ECHO) "# $(GMAKE) check : run the cawk integrity check, the result must be OK after the installation"
+	$(ECHO) "#     - only validates a new cawk package version in an isolated environment, never in production"
 	$(ECHO) "#     - details in $(GMAKE) help checks"
 	$(cawk_help_end)
 
 help_cleanup:
 	@$(GMAKE) --no-print-directory help_logo
 	$(call cawk_help_title,CAWK CLEANUP)
-	$(ECHO) "# NOTE : FORCE=yes is required by clean_logs*, clean_orig and clean_force"
+	$(ECHO) "# NOTE : FORCE=yes is required by clean_logs*, clean_orig, clean_force and clean_archive_force"
 	$(ECHO) "# NOTE : the censored copies are removed by the clean_censor_* targets ($(GMAKE) help censor)"
 	$(call cawk_help_sub,temporary files)
 	$(ECHO) "# $(GMAKE) clean : remove the compiled tests and the content of the tmp dir"
-	$(ECHO) "# $(GMAKE) clean_tmp : remove the temporary files of the tmp dir (tmp*, conf_*, Makefile*, *.swap)"
+	$(ECHO) "# $(GMAKE) clean_tmp : empty the tmp dir (tmp/.gitkeep and tmp/work kept)"
 	$(call cawk_help_sub,reports)
 	$(ECHO) "# $(GMAKE) clean_report_repo / clean_report_run [audit=AUDIT_NAME] : remove the reports of one context"
 	$(ECHO) "# $(GMAKE) clean_report_run_audit : remove the reports of every named audit"
 	$(call cawk_help_sub,archives)
-	$(ECHO) "# NOTE : clean_archive_* and clean_force remove only the archives older than ARCHIVE_OLDER_DAYS"
+	$(ECHO) "# NOTE : clean_archive_* remove only the archives older than ARCHIVE_OLDER_DAYS"
 	$(ECHO) "#     - ARCHIVE_OLDER_DAYS >= 30, below it FORCE=yes is required"
-	$(ECHO) "# NOTE : check is refused while reports/*/archives hold archives (save and clean them first)"
-	$(ECHO) "#     - check removes every archive: it only validates the cawk package, never use it in production"
+	$(ECHO) "# NOTE : check and check_validate are refused while reports/*/archives hold archives (save and clean them first)"
+	$(ECHO) "#     - they remove every archive: they only validate a new cawk package version in an isolated"
+	$(ECHO) "#       environment, never use them in production"
 	$(ECHO) "# $(GMAKE) archive_repo / archive_run [audit=AUDIT_NAME] : archive the .csv/.txt reports into a dated .tar.gz"
 	$(ECHO) "#     - called automatically at the end of check_repo / check_run"
 	$(ECHO) "# $(GMAKE) archive_run_audit : archive the reports of every named audit"
 	$(ECHO) "# $(GMAKE) clean_archive_repo / clean_archive_run [audit=AUDIT_NAME] : remove the archives of one context"
 	$(ECHO) "# $(GMAKE) clean_archive_run_audit : remove the archives of every named audit"
-	$(ECHO) "# $(GMAKE) clean_archive_older : remove the archives older than ARCHIVE_OLDER_DAYS ($(GMAKE) help vars)"
+	$(ECHO) "# $(GMAKE) clean_archive_force FORCE=yes : remove the old archives of every context ($(GMAKE) help vars)"
+	$(ECHO) "#     - clean_archive_older is the deprecated name of clean_archive_force (warning only, removes nothing)"
 	$(ECHO) "# $(GMAKE) clean_archive_run audit=AUDIT_NAME ALL_ARCHIVE=yes FORCE=yes : remove every archive of the scope"
 	$(call cawk_help_sub,logs)
 	$(ECHO) "# $(GMAKE) clean_logs FORCE=yes : remove all the logs, every scope (not run by clean or clean_force)"
@@ -190,7 +194,7 @@ help_cleanup:
 	$(ECHO) "# $(GMAKE) clean_orig FORCE=yes : remove all the backup files with the .orig suffix"
 	$(ECHO) "# $(GMAKE) clean_orig_info : list the .orig backup files present in the repo"
 	$(call cawk_help_sub,everything)
-	$(ECHO) "# $(GMAKE) clean_force FORCE=yes : remove the reports, backups, archives and censored confs of every assessment"
+	$(ECHO) "# $(GMAKE) clean_force FORCE=yes : remove reports, backups and censored confs, not the archives"
 	$(ECHO) "#     - USE WITH CAUTION"
 	$(cawk_help_end)
 
@@ -203,6 +207,8 @@ help_assessment:
 	$(ECHO) "# $(GMAKE) create_audit audit=AUDIT_NAME supplier=SUPPLIER : add SUPPLIER to the existing audit AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) delete_audit audit=AUDIT_NAME FORCE=yes : delete the audit AUDIT_NAME (all suppliers)"
 	$(ECHO) "# $(GMAKE) delete_audit audit=AUDIT_NAME supplier=SUPPLIER FORCE=yes : remove SUPPLIER from the audit"
+	$(ECHO) "# $(GMAKE) delete_audit_force audit=AUDIT_NAME FORCE=yes : remove a broken audit AUDIT_NAME (leftover of an"
+	$(ECHO) "#     interrupted run), even when partial; same guards as delete_audit, removes what exists"
 	$(call cawk_help_sub,list and status)
 	$(ECHO) "# $(GMAKE) list_audit : list the named audits (audit=AUDIT_NAME)"
 	$(ECHO) "# $(GMAKE) status audit=AUDIT_NAME : show where the audit stands and the next command to run"
@@ -219,15 +225,20 @@ help_sync:
 	$(call cawk_help_sub,configurations)
 	$(ECHO) "# $(GMAKE) sync_run audit=AUDIT_NAME : build the inventory and sync the confs from a central repository"
 	$(ECHO) "#     - to confs/run_AUDIT_NAME, COLLECT=yes runs the collector first ($(GMAKE) help collect)"
+	$(ECHO) "#     - every cawk error and warning is also written, with no color, to"
+	$(ECHO) "#       logs/run_AUDIT_NAME/sync_run.AUDIT_NAME.err, a cawk err summary ends the sync"
 	$(ECHO) "# $(GMAKE) sync_run_audit : same for every named audit"
 	$(ECHO) "# $(GMAKE) detect_conf in=PATH_FILE : print the supplier detected for one conf and the evidence"
 	$(ECHO) "#     - nothing is synced, no audit needed"
-	$(ECHO) "# $(GMAKE) sync_psirt : build the psirt inventory used by the psirt tests"
+	$(ECHO) "# $(GMAKE) sync_psirt audit=AUDIT_NAME : build the psirt inventory used by the psirt tests"
+	$(ECHO) "#     - messages in logs/run_AUDIT_NAME/sync_psirt.AUDIT_NAME.err, a cawk err summary ends the run"
 	$(call cawk_help_sub,tests and exceptions)
 	$(ECHO) "# $(GMAKE) sync_teststoconfs_run audit=AUDIT_NAME : sync the tests to the confs of AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) sync_teststoconfs_run_audit : sync the tests to the confs of every named audit"
 	$(ECHO) "# $(GMAKE) sync_exceptionstoconfs_run audit=AUDIT_NAME : sync the exceptions to the confs of AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) sync_exceptionstoconfs_run_audit : sync the exceptions to the confs of every named audit"
+	$(ECHO) "#     - a cawk error (rename failed) goes to logs/run_AUDIT_NAME/sync_teststoconfs.AUDIT_NAME.err or"
+	$(ECHO) "#       sync_exceptionstoconfs.AUDIT_NAME.err, with a cawk err summary"
 	$(cawk_help_end)
 
 help_collect:
@@ -237,6 +248,9 @@ help_collect:
 	$(ECHO) "# NOTE : a collector only fills confs/collect_AUDIT_NAME (see README)"
 	$(ECHO) "# NOTE : the sync_paths of the sync database must reference ../collect_AUDIT_NAME/ to sync the collected confs"
 	$(ECHO) "# NOTE : the database_collect_* and database_view_collect targets are in $(GMAKE) help database"
+	$(ECHO) "# NOTE : every cawk error and warning of collect_run is also written to"
+	$(ECHO) "#        logs/run_AUDIT_NAME/collect.AUDIT_NAME.err (the stderr of the collector is apart in"
+	$(ECHO) "#        collect_tool.AUDIT_NAME.err, summed up when the collector fails), a cawk err summary ends the run"
 	$(call cawk_help_sub,run)
 	$(ECHO) "# $(GMAKE) collect_run audit=AUDIT_NAME : run the collector of AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) collect_run_audit : run the collectors of every named audit"
@@ -264,7 +278,9 @@ help_tests:
 	$(ECHO) "#     - audit=: only the tests of tests/run_AUDIT_NAME"
 	$(ECHO) "#     - also prints the test files with a truncated supplier name (no exit 1)"
 	$(call cawk_help_sub,run one test)
-	$(ECHO) "# NOTE : the test is compiled when missing, then run on every conf of the supplier of the context"
+	$(ECHO) "# NOTE : the compiled test is removed and rebuilt from its source (kept when no source exists)"
+	$(ECHO) "#     - then run on every conf of the supplier of the context"
+	$(ECHO) "# NOTE : exceptions.SUPPLIER is rebuilt from its .m4 and applied: covered errors are counted, not shown"
 	$(ECHO) "# NOTE : cawk warning and nothing run when the conf directory holds no conf"
 	$(ECHO) "# $(GMAKE) check_test audit=AUDIT_NAME supplier=SUPPLIER test=TEST.gawk : on confs/run_AUDIT_NAME/confs.SUPPLIER"
 	$(ECHO) "# $(GMAKE) check_test_repo supplier=SUPPLIER test=TEST.gawk : tests/repo on confs/repo/confs.SUPPLIER"
@@ -279,6 +295,7 @@ help_exceptions:
 	$(call cawk_help_sub,build)
 	$(ECHO) "# $(GMAKE) exceptions_repo / exceptions_run [audit=AUDIT_NAME] : build the exceptions from the .m4 files"
 	$(ECHO) "#     - of repo / run / run_AUDIT_NAME, called automatically by check_repo / check_run"
+	$(ECHO) "#     - check_test* also rebuilds the exceptions of its context, with one line (see $(GMAKE) help tests)"
 	$(ECHO) "# $(GMAKE) exceptions_run_audit : build the exceptions of every named audit"
 	$(call cawk_help_sub,copy)
 	$(ECHO) "# $(GMAKE) exceptions_run_copy audit=AUDIT_NAME : copy the exceptions from repo to run_AUDIT_NAME"
@@ -299,9 +316,10 @@ help_checks:
 	$(ECHO) "#     - PSIRT_ONLY=yes (psirt tests only), STANDARD_ONLY=yes (standard tests only, skip psirt)"
 	$(ECHO) "#     - SECRETSCAN=no (uncensored csv reports, yes by default), DEADBEEF=yes, BADFORMAT=yes, CRLF=no, ..."
 	$(ECHO) "# $(GMAKE) check_repo [supplier=SUPPLIER] : assess the repo confs with the repo tests"
-	$(ECHO) "#     - builds the tests when missing"
+	$(ECHO) "#     - builds the tests missing or older than their source, support/tests.sed or m4/cawk.m4"
 	$(ECHO) "# $(GMAKE) check_run [supplier=SUPPLIER] [audit=AUDIT_NAME] : assess the run (or run_AUDIT_NAME) confs"
-	$(ECHO) "#     - with the tests of the same context, builds the tests when missing"
+	$(ECHO) "#     - with the tests of the same context, builds the tests missing or older than their source"
+	$(ECHO) "#     - cawk warning: when db_info.txt (db_exception.txt) is older than a test (exception) source"
 	$(ECHO) "# $(GMAKE) check_run audit=AUDIT_NAME DATA_SET=no : same, without the data_set update"
 	$(ECHO) "#     - default yes: check_run audit= feeds the data_set and the html evolution section"
 	$(ECHO) "# $(GMAKE) check_run_audit : run the assessment of every named audit"
@@ -321,7 +339,8 @@ help_checks:
 	$(ECHO) "#     - the action is always to remove (or rename) the pointed element"
 	$(ECHO) "# $(GMAKE) check_supplier : validate supplier=, audit= and the options (yes/no, numbers)"
 	$(ECHO) "#     - prerequisite of the check, view and censor targets"
-	$(ECHO) "# $(GMAKE) check_database : check the format of every cawk database, one explicit error per bad line"
+	$(ECHO) "# $(GMAKE) check_database : check the format of every cawk database, one explicit error per bad line,"
+	$(ECHO) "#     - under the db lock (read): serialized with create_audit / delete_audit / database_* in parallel"
 	$(ECHO) "# $(GMAKE) check_integrity : first control of check_repo / check_run, then goes on"
 	$(ECHO) "#     - obsolete file of DEPRECATED_FILES, censor rule problem"
 	$(ECHO) "# $(GMAKE) check_deprecated_repo / check_deprecated_run : tests of repo / run using an obsolete function"
@@ -332,9 +351,12 @@ help_checks:
 	$(ECHO) "# $(GMAKE) check_tests_audit audit=AUDIT_NAME : tests_check_nok audit=AUDIT_NAME, run by check_integrity"
 	$(call cawk_help_sub,cawk package self-test)
 	$(ECHO) "# NOTE : check is refused while reports/*/archives hold archives ($(GMAKE) help cleanup)"
+	$(ECHO) "# NOTE : check, check_parallel, check_track* and check_validate only validate a new cawk package"
+	$(ECHO) "#     - version in an isolated environment (no configured audits): never run them in production"
 	$(ECHO) "# $(GMAKE) check : integrity check of the cawk package"
 	$(ECHO) "#     - cleans the reports, the logs and the archives of every context"
 	$(ECHO) "# $(GMAKE) check_parallel : same as check with MAKE_PARALLEL=yes"
+	$(ECHO) "# $(GMAKE) check_validate : run every non-regression suite of validate/ (the check_validate phase of check)"
 	$(ECHO) "# $(GMAKE) check_track : same as check, records each phase in checkdiff/track/trace"
 	$(ECHO) "# $(GMAKE) check_track_explain : explain a NOK of check_track (phase, command, exit status, changed lines)"
 	$(ECHO) "# $(GMAKE) check_track_update : accept the last trace as the check_track reference (checkdiff/track/ref)"
@@ -355,6 +377,9 @@ help_view:
 	$(ECHO) "# $(GMAKE) view_run [supplier=SUPPLIER] [audit=AUDIT_NAME] : view the run reports"
 	$(ECHO) "#     - reports/run, or reports/run_AUDIT_NAME with audit="
 	$(ECHO) "# $(GMAKE) view_run_error [supplier=SUPPLIER] [audit=AUDIT_NAME] : view the errors of the run reports"
+	$(ECHO) "# $(GMAKE) view_err_repo : the cawk error: and cawk warning: lines of logs/repo (summary, then the lines)"
+	$(ECHO) "# $(GMAKE) view_err_run [audit=AUDIT_NAME] : same for logs/run, or logs/run_AUDIT_NAME with audit="
+	$(ECHO) "#     - read only, never written nor cleaned, exit 0; VERBOSE=no: the summary only"
 	$(cawk_help_end)
 
 help_email:
@@ -362,15 +387,36 @@ help_email:
 	$(call cawk_help_title,CAWK EMAIL)
 	$(ECHO) "# NOTE : only available for named audits (audit=AUDIT_NAME)"
 	$(ECHO) "# NOTE : the recipients are in the email database ($(GMAKE) help database)"
+	$(ECHO) "# NOTE : every cawk error and warning is also written to logs/run_AUDIT_NAME/email.AUDIT_NAME.err"
+	$(ECHO) "#        (reset at each send), a cawk err summary ends the run"
 	$(ECHO) "# $(GMAKE) email_send audit=AUDIT_NAME : send an email to the recipients of AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) email_send_audit : send an email to the recipients of every named audit"
+	$(cawk_help_end)
+
+help_preaudit:
+	@$(GMAKE) --no-print-directory help_logo
+	$(call cawk_help_title,CAWK PRE AUDIT)
+	$(ECHO) "# NOTE : only available for named audits (audit=AUDIT_NAME), before the audit (collect, sync, check_run)"
+	$(ECHO) "# NOTE : runs database/scripts/database_preaudit.script (ticket, maintenance window, VPN...)"
+	$(ECHO) "#     - only for an audit of database/db_preaudit.txt, else skipped with a cawk warning: (no failure)"
+	$(ECHO) "#     - cawk error: when the script is missing or fails (stderr in logs/run_<audit>/preaudit.<audit>.err)"
+	$(ECHO) "#     - every cawk error and warning is also written there, a cawk err summary ends the run"
+	$(ECHO) "#     - never run by check, check_repo or check_run (the recap of check_run audit= and status say"
+	$(ECHO) "#       whether the audit is registered and the command to run)"
+	$(ECHO) "# $(GMAKE) preaudit_run audit=AUDIT_NAME : run the pre audit script for AUDIT_NAME"
+	$(ECHO) "# $(GMAKE) preaudit_run_audit : run the pre audit script for every audit of the pre audit database"
 	$(cawk_help_end)
 
 help_postaudit:
 	@$(GMAKE) --no-print-directory help_logo
 	$(call cawk_help_title,CAWK POST AUDIT)
-	$(ECHO) "# NOTE : only available for named audits (audit=AUDIT_NAME)"
-	$(ECHO) "# NOTE : runs database/scripts/database_postaudit.script, skipped when the script does not exist"
+	$(ECHO) "# NOTE : only available for named audits (audit=AUDIT_NAME), after the audit (check_run, view, email)"
+	$(ECHO) "# NOTE : runs database/scripts/database_postaudit.script (ticket, archive, notification...)"
+	$(ECHO) "#     - only for an audit of database/db_postaudit.txt, else skipped with a cawk warning: (no failure)"
+	$(ECHO) "#     - cawk error: when the script is missing or fails (stderr in logs/run_<audit>/postaudit.<audit>.err)"
+	$(ECHO) "#     - every cawk error and warning is also written there, a cawk err summary ends the run"
+	$(ECHO) "#     - never run by check, check_repo or check_run (the recap of check_run audit= and status say"
+	$(ECHO) "#       whether the audit is registered and the command to run)"
 	$(ECHO) "# $(GMAKE) postaudit_run audit=AUDIT_NAME : run the post audit script for AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) postaudit_run_audit : run the post audit script for every audit of the post audit database"
 	$(cawk_help_end)
@@ -384,6 +430,11 @@ help_backup:
 	$(ECHO) "# $(GMAKE) restore_run audit=AUDIT_NAME file=BACKUP_PATH_FILE : restore all the data of AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) backup_run_audit : save the cawk database and all the data of every named audit"
 	$(ECHO) "# $(GMAKE) restore_run_audit file=BACKUP_PATH_FILE : restore the database and all the data"
+	$(ECHO) "# $(GMAKE) restore_refresh : update the shipped references (NIST, special functions, censor rules)"
+	$(ECHO) "#     - errors and warnings of backup_run and restore_run: logs/run_AUDIT_NAME/backup.AUDIT_NAME.err"
+	$(ECHO) "#       and restore.AUDIT_NAME.err (logs/backup.all.err, restore.all.err for the *_audit targets)"
+	$(ECHO) "#     - the stderr of tar is in backup_tool.AUDIT_NAME.err and restore_tool.AUDIT_NAME.err"
+	$(ECHO) "#     - run at the end of restore_run and restore_run_audit, nothing to run by hand"
 	$(call cawk_help_sub,migrate)
 	$(ECHO) "# $(GMAKE) migrate file=BACKUP_PATH_FILE : run the targets needed to migrate to a new cawk version (see README)"
 	$(call cawk_help_sub,after a cawk update)
@@ -396,7 +447,8 @@ help_backup:
 	$(ECHO) "#     - #!/bin/sh (POSIX), run from the cawk root directory, no argument"
 	$(ECHO) "#     - fail with cawk error: <message> ---- and exit 1"
 	$(ECHO) "#     - missing script: cawk error, errors of the script: logs/update_custom.err"
-	$(ECHO) "#     - never run by check, check_repo or check_run"
+	$(ECHO) "#     - never run by check, check_repo or check_run (the recap of check_run audit= and status say"
+	$(ECHO) "#       whether the audit is registered and the command to run)"
 	$(cawk_help_end)
 
 help_database:
@@ -431,10 +483,12 @@ help_database:
 	$(ECHO) "#     - field 2 : dst list of emails separated by commas (no space), like email1,email2,email3"
 	$(ECHO) "#     - field 3 : cc list of emails separated by commas (no space), like email1,email2,email3 or none"
 	$(ECHO) "# $(GMAKE) database_email_del audit=AUDIT_NAME : delete an entry of the cawk email database"
-	$(call cawk_help_sub,post audit database)
+	$(call cawk_help_sub,pre and post audit databases)
+	$(ECHO) "# $(GMAKE) database_view_preaudit : view only the cawk pre audit database"
+	$(ECHO) "# $(GMAKE) database_preaudit_(add,update,del) audit=AUDIT_NAME"
 	$(ECHO) "# $(GMAKE) database_view_postaudit : view only the cawk post audit database"
 	$(ECHO) "# $(GMAKE) database_postaudit_(add,update,del) audit=AUDIT_NAME"
-	$(ECHO) "#     add, update or delete an entry of the cawk post audit database, fields separated by spaces:"
+	$(ECHO) "#     add, update or delete an entry of the cawk pre or post audit database, fields separated by spaces:"
 	$(ECHO) "#     - field 1 : audit name"
 	$(call cawk_help_sub,collect database)
 	$(ECHO) "# $(GMAKE) database_view_collect : view only the cawk collect database"
@@ -498,14 +552,15 @@ help_roles:
 help_git:
 	@$(GMAKE) --no-print-directory help_logo
 	$(call cawk_help_title,CAWK GIT)
-	$(ECHO) "# NOTE : release workflow, every target except gitcheck* needs FORCE=yes"
+	$(ECHO) "# NOTE : release workflow, every git* target except check_git / gitcheck_orthogonality needs FORCE=yes"
 	$(call cawk_help_sub,workflows)
 	$(ECHO) "# MODE 1, direct to master : gitinstallcicd -> gitcommit -> gitpush -> gitpushtag"
 	$(ECHO) "# MODE 2, via a branch and a pull request :"
 	$(ECHO) "#     gitnewbranch -> gitcommit -> gitpushbranch -> gitpr -> gitprmerge -> gitmasterupdate -> gitpushtag"
 	$(call cawk_help_sub,checks)
-	$(ECHO) "# $(GMAKE) gitcheck : release gate after a clean_force"
+	$(ECHO) "# $(GMAKE) check_git : release gate after a clean_force"
 	$(ECHO) "#     - databases, tests, system, directories, extensions, .orig files, orthogonality"
+	$(ECHO) "#     - only validates a new cawk package version in an isolated environment, never in production"
 	$(ECHO) "# $(GMAKE) gitcheck_orthogonality : check the consistency between the tests, confs and exceptions of the suppliers"
 	$(ECHO) "# $(GMAKE) git_branch_master_check / git_branch_not_master_check : fail unless the branch is / is not master"
 	$(call cawk_help_sub,release steps)
@@ -572,7 +627,8 @@ help_vars:
 	$(ECHO) "# VERBOSE (yes) : yes prints the line of every phase of a check"
 	$(ECHO) "#     - no prints only the final recap, the warnings and the errors"
 	$(ECHO) "# MAKE_PARALLEL (no) : yes spawns several make jobs to run the tests"
-	$(ECHO) "# MAKE_J, MAKE_LOAD_AVG (nproc, else 4 / 3) : job count and load-average ceiling of MAKE_PARALLEL=yes"
+	$(ECHO) "# MAKE_J (nproc / 2, min 1; else 2) : jobs of MAKE_PARALLEL=yes and of the tests compilation (1 = sequential)"
+	$(ECHO) "# MAKE_LOAD_AVG (nproc, else 3) : load-average ceiling of those jobs"
 	$(ECHO) "# MAKE_FILES_PER_TARGET (100), MAKE_FILES_PER_TARGET_PSIRT (1) : confs per parallel job, standard and psirt tests"
 	$(ECHO) "# MAKE_FILES_PER_TARGET_MAX (2000) : ceiling of the two above (ARG_MAX), checked by check_supplier"
 	$(call cawk_help_sub,concurrency (parallel audits and locks))
@@ -611,8 +667,8 @@ help_vars:
 	$(ECHO) "# EMAIL_ZIPFILE_LARGE (no) : yes adds the audit, psirt and exception csv to the email export zip"
 	$(ECHO) "# ARCHIVE_OLDER_DAYS (120) : the clean_archive_* targets remove the archives older than N days"
 	$(ECHO) "#     - N >= 30, below it FORCE=yes is required"
-	$(ECHO) "# ALL_ARCHIVE (no) : yes (with FORCE=yes) makes clean_archive_* and clean_force remove every archive"
-	$(ECHO) "# LOGO_HTML (docs/logo/logo-cawk.svg) : logo embedded in the html report"
+	$(ECHO) "# ALL_ARCHIVE (no) : yes (with FORCE=yes) makes clean_archive_* remove every archive"
+	$(ECHO) "# LOGO_HTML (docs/logo/cawk-icon.svg) : logo embedded in the html report"
 	$(ECHO) "# CHECK_TRACK (no) : yes records each phase of check in checkdiff/track/trace (set by check_track)"
 	$(call cawk_help_sub,tools and release)
 	$(ECHO) "# CAWK_RELEASE : cawk version printed by version and the logo"
@@ -632,10 +688,13 @@ help_vars:
 	$(ECHO) "# DATA_SET_PATH, DATA_SET_SCRIPT : data_set directory (run_<audit> inside) and the script that writes a date"
 	$(ECHO) "# TESTS_PATH, TESTS_COMMON_PATH, TESTS_COMMON_TEMPLATE, TESTS_COMMON_SH, TESTS_SYSTEM, TESTS_TMP :"
 	$(ECHO) "#     - tests and common sources, system and tmp directories"
+	$(ECHO) "# TMPDIR : temporary files of every recipe, script and tool (tmp/work of the project, never /tmp)"
 	$(ECHO) "# TRACK_PATH, TRACK_SCRIPTS : check_track trace directory and its scripts"
 	$(ECHO) "# SHELL (internal) : set by check_track to the trace wrapper of TRACK_SCRIPTS, accepted on the command line"
 	$(ECHO) "#     - never set it by hand"
 	$(ECHO) "# RUN_DIRS, RUN_DIRS_FIND, EXC_DIRS_FIND : named audits found under tests/ and exceptions/"
+	$(ECHO) "# cawk_audit_dirs : directories of a named audit (confs, exceptions, reports, archives, logs, data_set)"
+	$(ECHO) "#     - created by create_audit, recreated by check_audit, removed by delete_audit"
 	$(call cawk_help_sub,suppliers and generated test lists)
 	$(ECHO) "# SUPPLIER_SCOPE, CHECK_SCOPE : suppliers handled, restricted by supplier="
 	$(ECHO) "#     - data centers : arista-eos cisco-nxos"
@@ -659,9 +718,16 @@ help_vars:
 	$(ECHO) "# DEPRECATED_FUNCTIONS : regex of the deprecated test functions"
 	$(ECHO) "# NIST_REFERENCE_SRC, NIST_REFERENCE : NIST 800-53 reference shipped in common/database"
 	$(ECHO) "#     - and its working copy in database/ (replaced when older)"
+	$(ECHO) "# VALIDATE_PARALLEL : suites of validate/ run at the same time by check_validate (MAKE_J > 1)"
+	$(ECHO) "#     - the others run in turn; VALIDATE_PAR_EXISTING keeps the ones that exist"
+	$(ECHO) "# SPECIAL_COMMON_SRC, SPECIAL_COMMON : special functions shipped in common/database"
+	$(ECHO) "#     - and the working copy of the user in database/common (older: saved in .orig, replaced)"
+	$(ECHO) "# FLOW_ERR_NAMES : the flows writing their own .err in logs/<context> (sync_run, preaudit, collect, email, ...):"
+	$(ECHO) "#     check_repo and check_run neither purge nor count them (common/eval_err_files.sh)"
 	$(ECHO) "# PHASE_ERR_DIR (logs/phase_err_<CAWK_CONTEXT>) : per-context staging of the errors of the integrity,"
-	$(ECHO) "#     compile, catalog_dir, exceptions_dir, tests_copy and deprecated phases"
+	$(ECHO) "#     compile, script, checkdiff, censor, catalog_dir, exceptions_dir and deprecated phases"
 	$(ECHO) "#     - moved by check_repo/check_run to logs/<context>/<phase>.<name>.err (scanned with the other .err logs)"
+	$(ECHO) "#     - the end of check_repo/check_run and of tests_repo/tests_run lists the error lines and their files"
 	$(ECHO) "# TESTS_CHECK_LABEL : label of the final message of tests_check_nok"
 	$(ECHO) "#     - default tests_check, integrity tests_check when run by check_integrity of an audit"
 	$(ECHO) "# INTEGRITY_FATAL : no (default) = integrity errors (check_integrity, censor_*) shown as cawk error:"

@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : database entry management (database_*_add, _update, _del, _view of the flat files of database/)
 # (see CLAUDE.md, Build System Architecture)
@@ -12,7 +12,8 @@
   database_email_add database_email_del database_email_update database_postaudit_add  \
   database_postaudit_del database_postaudit_update database_sync_add database_sync_del  \
   database_sync_update database_target_sh database_view database_view_sync  \
-  database_view_collect database_view_email database_view_postaudit
+  database_view_collect database_view_email database_view_postaudit database_preaudit_add  \
+  database_preaudit_del database_preaudit_update database_view_preaudit
 
 # Field format of each flat-file database (fields, possible values, example), shown by database_view and database_view_*
 # Canned recipes: one $(ECHO) per line (no -e), only called as a whole recipe line
@@ -58,39 +59,51 @@ endef
 
 # Shared awk library of the block views: default shown for a missing field, one separator before each entry, summary at the end (the strict format check is gmake check_database)
 define DB_VIEW_LIB
-BEGIN { sep = "- - - - - - - - - - - - - - - - - - - - - -" } function v(i, d) { if (i <= NF) return $$i; inc = 1; return (d == "" ? "(missing, required)" : d " (default)") } function chk(max) { if (NF > max) print "cawk warning: " f " line has " NF " fields, " max " expected, extra fields ignored: " $$0 " ----" > "/dev/stderr" } function lst(lab, w, i, d,  k, p, j) { if (i > NF) { printf "%-*s : %s\n", w, lab, v(i, d); return } k = split($$i, p, ","); for (j = 1; j <= k; j++) if (j == 1) printf "%-*s : %s\n", w, lab, p[j]; else printf "%-*s   %s\n", w, "", p[j] } function fin() { print sep; printf "cawk %d entries, %d incomplete%s\n", n, m, (m ? " (default values shown, run gmake check_database)" : "") }
+BEGIN { sep = "- - - - - - - - - - - - - - - - - - - - - -" } function v(i, d) { if (i <= NF) return $$i; inc = 1; return (d == "" ? "(missing, required)" : d " (default)") } function chk(max) { if (NF > max) print cawk_paint("cawk warning: " f " line has " NF " fields, " max " expected, extra fields ignored: " $$0 " ----", 2) > "/dev/stderr" } function lst(lab, w, i, d,  k, p, j) { if (i > NF) { printf "%-*s : %s\n", w, lab, v(i, d); return } k = split($$i, p, ","); for (j = 1; j <= k; j++) if (j == 1) printf "%-*s : %s\n", w, lab, p[j]; else printf "%-*s   %s\n", w, "", p[j] } function fin() { print sep; printf "cawk %d entries, %d incomplete%s\n", n, m, (m ? " (default values shown, run gmake check_database)" : "") }
 endef
 
 # Block view of db_email.txt: one block per audit, one address per line
 define DB_VIEW_EMAIL
-sort $(DATABASE_PATH)/db_email.txt | gawk -v f=$(DATABASE_PATH)/db_email.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(3); print sep; printf "%-10s : %s\n", "audit", $$1; lst("dst_emails", 10, 2, ""); lst("cc_emails", 10, 3, "none"); if (inc) m++ } END { fin() }'
+sort $(DATABASE_PATH)/db_email.txt | gawk -i $(COMMON_PATH)/cawk_color.gawk.template -v f=$(DATABASE_PATH)/db_email.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(3); print sep; printf "%-10s : %s\n", "audit", $$1; lst("dst_emails", 10, 2, ""); lst("cc_emails", 10, 3, "none"); if (inc) m++ } END { fin() }'
 endef
 
-# Block view of db_sync.txt, db_collect.txt and db_postaudit.txt: one block per line, one value per line for the comma-separated list
+# Block view of db_sync.txt, db_collect.txt, db_preaudit.txt and db_postaudit.txt: one block per line, one value per line for the comma-separated list
 define DB_VIEW_SYNC
-sort $(DATABASE_PATH)/db_sync.txt | gawk -v f=$(DATABASE_PATH)/db_sync.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(7); print sep; printf "%-21s : %s\n", "audit", $$1; lst("sync_paths", 21, 2, ""); printf "%-21s : %s\n", "regexinventory", v(3, ".*"); printf "%-21s : %s\n", "scope", v(4, "none"); printf "%-21s : %s\n", "regexos", v(5, ".*"); printf "%-21s : %s\n", "regexpathexclude", v(6, "none"); printf "%-21s : %s\n", "regexinventoryexclude", v(7, "none"); if (inc) m++ } END { fin() }'
+sort $(DATABASE_PATH)/db_sync.txt | gawk -i $(COMMON_PATH)/cawk_color.gawk.template -v f=$(DATABASE_PATH)/db_sync.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(7); print sep; printf "%-21s : %s\n", "audit", $$1; lst("sync_paths", 21, 2, ""); printf "%-21s : %s\n", "regexinventory", v(3, ".*"); printf "%-21s : %s\n", "scope", v(4, "none"); printf "%-21s : %s\n", "regexos", v(5, ".*"); printf "%-21s : %s\n", "regexpathexclude", v(6, "none"); printf "%-21s : %s\n", "regexinventoryexclude", v(7, "none"); if (inc) m++ } END { fin() }'
 endef
 
 define DB_VIEW_COLLECT
-sort $(DATABASE_PATH)/db_collect.txt | gawk -v f=$(DATABASE_PATH)/db_collect.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(3); print sep; printf "%-9s : %s\n", "audit", $$1; printf "%-9s : %s\n", "collector", v(2, ""); lst("args", 9, 3, "none"); if (inc) m++ } END { fin() }'
+sort $(DATABASE_PATH)/db_collect.txt | gawk -i $(COMMON_PATH)/cawk_color.gawk.template -v f=$(DATABASE_PATH)/db_collect.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(3); print sep; printf "%-9s : %s\n", "audit", $$1; printf "%-9s : %s\n", "collector", v(2, ""); lst("args", 9, 3, "none"); if (inc) m++ } END { fin() }'
 endef
 
 define DB_VIEW_POSTAUDIT
-sort $(DATABASE_PATH)/db_postaudit.txt | gawk -v f=$(DATABASE_PATH)/db_postaudit.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(1); print sep; printf "%-5s : %s\n", "audit", $$1 } END { fin() }'
+sort $(DATABASE_PATH)/db_postaudit.txt | gawk -i $(COMMON_PATH)/cawk_color.gawk.template -v f=$(DATABASE_PATH)/db_postaudit.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(1); print sep; printf "%-5s : %s\n", "audit", $$1 } END { fin() }'
+endef
+
+define DB_VIEW_PREAUDIT
+sort $(DATABASE_PATH)/db_preaudit.txt | gawk -i $(COMMON_PATH)/cawk_color.gawk.template -v f=$(DATABASE_PATH)/db_preaudit.txt '$(DB_VIEW_LIB) NF == 0 { next } { inc = 0; n++; chk(1); print sep; printf "%-5s : %s\n", "audit", $$1 } END { fin() }'
 endef
 
 define DB_FORMAT_POSTAUDIT
 $(ECHO) "format  : audit  (one audit name per line)"
-$(ECHO) "audit   : audit name (audit=AUDIT_NAME) whose post-audit request is pending"
+$(ECHO) "audit   : audit name (audit=AUDIT_NAME) whose post-audit script is run (postaudit_run, postaudit_run_audit), an audit not listed is skipped"
 $(ECHO) "example : client1"
 endef
 
-database_target_sh: $(DATABASE_SH:.script.sh=.script)
+define DB_FORMAT_PREAUDIT
+$(ECHO) "format  : audit  (one audit name per line)"
+$(ECHO) "audit   : audit name (audit=AUDIT_NAME) whose pre-audit script is run (preaudit_run, preaudit_run_audit), an audit not listed is skipped"
+$(ECHO) "example : client1"
+endef
+
+database_target_sh: tests_reset_standalone $(DATABASE_SH:.script.sh=.script)
+	@$(call cawk_err_summary_standalone)
 
 database_view:
 	touch $(DATABASE_PATH)/db_collect.txt
 	touch $(DATABASE_PATH)/db_sync.txt
 	touch $(DATABASE_PATH)/db_email.txt
+	touch $(DATABASE_PATH)/db_preaudit.txt
 	touch $(DATABASE_PATH)/db_postaudit.txt
 	$(ECHO) ""
 	$(ECHO) "-------------------------------------------"
@@ -110,6 +123,12 @@ database_view:
 	$(DB_FORMAT_EMAIL)
 	$(ECHO) "-------------------------------------------"
 	$(DB_VIEW_EMAIL)
+	$(ECHO) ""
+	$(ECHO) "-------------------------------------------"
+	$(ECHO) "cawk view $(DATABASE_PATH)/db_preaudit.txt"
+	$(DB_FORMAT_PREAUDIT)
+	$(ECHO) "-------------------------------------------"
+	$(DB_VIEW_PREAUDIT)
 	$(ECHO) ""
 	$(ECHO) "-------------------------------------------"
 	$(ECHO) "cawk view $(DATABASE_PATH)/db_postaudit.txt"
@@ -162,6 +181,17 @@ database_view_postaudit:
 	$(DB_VIEW_POSTAUDIT)
 	$(ECHO) ""
 	$(ECHO) "cawk database_view_postaudit done ----"
+
+database_view_preaudit:
+	touch $(DATABASE_PATH)/db_preaudit.txt
+	$(ECHO) ""
+	$(ECHO) "-------------------------------------------"
+	$(ECHO) "cawk view $(DATABASE_PATH)/db_preaudit.txt"
+	$(DB_FORMAT_PREAUDIT)
+	$(ECHO) "-------------------------------------------"
+	$(DB_VIEW_PREAUDIT)
+	$(ECHO) ""
+	$(ECHO) "cawk database_view_preaudit done ----"
 
 database_sync_add:
 	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_sync.txt; \
@@ -239,54 +269,33 @@ database_sync_del:
 	$(ECHO) "cawk database_sync_del done ----"
 
 
+database_preaudit_add:
+	@$(call cawk_db_auditlist,add,preaudit)
+	$(ECHO) "cawk database_preaudit_add done ----"
+
+
 database_postaudit_add:
-	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_postaudit.txt; \
-	if [ -z "$(audit)" ]; then \
-		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; exit 1; \
-	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
-		$(ECHO) "cawk error: audit $(audit) does not exist (create it with: $(GMAKE) create_audit audit=$(audit), list the audits with: $(GMAKE) list_audit) ----"; exit 1; \
-	elif grep -Eq "^$(audit)$$" $(DATABASE_PATH)/db_postaudit.txt; then \
-		$(ECHO) "cawk error: audit=$(audit) already in db_postaudit.txt, use update ----"; exit 1; \
-	else \
-		$(ECHO) "cawk update $(DATABASE_PATH)/db_postaudit.txt"; \
-		$(ECHO) "$(audit)" >> $(DATABASE_PATH)/db_postaudit.txt; \
-	fi; }
-
-	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt); }
-
+	@$(call cawk_db_auditlist,add,postaudit)
 	$(ECHO) "cawk database_postaudit_add done ----"
 
 
+database_preaudit_update:
+	@$(call cawk_db_auditlist,update,preaudit)
+	$(ECHO) "cawk database_preaudit_update done ----"
+
+
 database_postaudit_update:
-	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_postaudit.txt; \
-	if [ -z "$(audit)" ]; then \
-		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
-	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
-		$(ECHO) "cawk error: audit $(audit) does not exist (create it with: $(GMAKE) create_audit audit=$(audit), list the audits with: $(GMAKE) list_audit) ----"; \
-	else \
-		$(ECHO) "cawk update $(DATABASE_PATH)/db_postaudit.txt"; \
-		sed -i "/^$(audit)$$/d" $(DATABASE_PATH)/db_postaudit.txt; \
-		$(ECHO) "$(audit)" >> $(DATABASE_PATH)/db_postaudit.txt; \
-	fi; }
-
-	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt); }
-
+	@$(call cawk_db_auditlist,update,postaudit)
 	$(ECHO) "cawk database_postaudit_update done ----"
 
 
+database_preaudit_del:
+	@$(call cawk_db_auditlist,del,preaudit)
+	$(ECHO) "cawk database_preaudit_del done ----"
+
+
 database_postaudit_del:
-	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { touch $(DATABASE_PATH)/db_postaudit.txt; \
-	if [ -z "$(audit)" ]; then \
-		$(ECHO) "cawk error: audit= must be set (usage: $(GMAKE) <target> audit=<name>, list the audits with: $(GMAKE) list_audit) ----"; \
-	elif [ ! -d "$(REPORT_PATH)/run_$(audit)" ]; then \
-		$(ECHO) "cawk error: audit $(audit) does not exist (create it with: $(GMAKE) create_audit audit=$(audit), list the audits with: $(GMAKE) list_audit) ----"; \
-	else \
-		$(ECHO) "cawk update $(DATABASE_PATH)/db_postaudit.txt"; \
-		sed -i "/^$(audit)$$/d" $(DATABASE_PATH)/db_postaudit.txt; \
-	fi; }
-
-	@$(call cawk_lock_acquire,db) && export CAWK_LOCK_HELD=db && trap '$(call cawk_lock_release,db)' EXIT INT TERM HUP && { $(call sort_database_file,$(DATABASE_PATH)/db_postaudit.txt); }
-
+	@$(call cawk_db_auditlist,del,postaudit)
 	$(ECHO) "cawk database_postaudit_del done ----"
 
 

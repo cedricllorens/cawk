@@ -4,6 +4,7 @@
 version 7.3(5)D1(1)
 license grace-period
 hostname nx-dc05
+login block-for 100 attempts 2 within 60
 vdc nx-dc05 id 1
   limit-resource vlan minimum 16 maximum 4094
   limit-resource vrf minimum 2 maximum 4096

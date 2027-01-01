@@ -1,0 +1,50 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : global_controlplaneacl_set.arista-eos.gawk
+# @supplier : arista-eos
+# @purpose : check if <system control-plane ip access-group> is set
+# @description : without an inbound control-plane ACL every service of the switch (ssh, snmp, bgp, eapi) is reachable from any source, the default control-plane ACL is read-only and permissive; accepted syntaxes: <system control-plane> (EOS 4.23 and later) and <control-plane> (before 4.23), with <ip access-group NAME in> or <ip access-group NAME vrf VRF in>
+# @actions : apply a custom ACL inbound under system control-plane (control-plane before EOS 4.23) or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : SC-7 | System and Communications Protection | Ensure boundary protection is configured
+# @risk_level : high
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+	inblock = 0;
+}
+
+/^(system )?control-plane$/ {
+	inblock = 1;
+	next;
+}
+
+/^([^[:space:]]|$)/ {
+	inblock = 0;
+}
+
+inblock && /^[[:space:]]+ip access-group .* in([[:space:]]|$)/ {
+	print_err("global_controlplaneacl_set.arista-eos.gawk",$0,FNR,"high","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("global_controlplaneacl_set.arista-eos.gawk","<system control-plane ip access-group> is not set",0,"high","error");
+}
+
+END {
+}

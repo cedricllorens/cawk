@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : aaa_lockout_set.arista-eos.gawk
+# @supplier : arista-eos
+# @purpose : check if <aaa authentication policy lockout failure> is set
+# @description : without an account lockout policy an attacker can try passwords on local accounts without limit
+# @actions : set the lockout policy, for example <aaa authentication policy lockout failure 3 window 900 duration 900>, or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : AC-7 | Access Control | Ensure unsuccessful login attempts are limited
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^aaa authentication policy lockout failure [0-9]+/ {
+	print_err("aaa_lockout_set.arista-eos.gawk",$0,FNR,"medium","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("aaa_lockout_set.arista-eos.gawk","<aaa authentication policy lockout failure> is not set",0,"medium","error");
+}
+
+END {
+}

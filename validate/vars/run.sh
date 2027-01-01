@@ -60,5 +60,18 @@ case $sel in *"-type f"*"-type l"*) ;; *) nok "FIND_CONF_SELECT is <$sel>, expec
 bad=$(grep -nE 'find .*(CONFIGURATION_|confs)' Makefile support/Makefile.support*.mk support/*.sh | grep -vE 'Makefile.support.(backup|git).mk|find -L (confs|"\$confs") -type f' | grep -E -- '-type f|! -type d' | grep -vF -- '-type l')
 [ -z "$bad" ] || nok "find on configurations without symbolic links (use \$(FIND_CONF_SELECT)): $bad"
 
+# 7 the temporary files stay in the project: a suite that calls mktemp sources common/cawk_tmpdir.sh first, no script writes under /tmp
+for f in validate/*/run.sh; do
+	gawk '/^[ \t]*#/ { next } /^\. common\/cawk_tmpdir\.sh$/ { s = 1 } /\$\(mktemp/ && !s { bad = 1 } END { exit bad }' "$f" || nok "$f calls mktemp before . common/cawk_tmpdir.sh"
+done
+bad=$(grep -nE 'mktemp[^)]* /tmp|TMPDIR=/tmp|>>? *"?/tmp/' Makefile support/*.mk common/*.sh common/*.template database/collectors/*.sh validate/*/run.sh | grep -v '^validate/vars/')
+[ -z "$bad" ] || nok "temporary file under /tmp (use TMPDIR, tmp/work of the project): $bad"
+
+# 8 a suite run in parallel takes no shared context: check_test_repo / check_test_run (check_test_$ctx), check_repo, tests_repo, exceptions_repo hold repo or run and rebuild their files
+for s in $(sed -n 's/^VALIDATE_PARALLEL[ \t]*=[ \t]*//p' $VARS); do
+	bad=$(grep -nE '^[^#]*gmake[^#]* (check_test_(repo|run|\$ctx)|check_repo|tests_repo|exceptions_repo)( |$)' "validate/$s/run.sh")
+	[ -z "$bad" ] || nok "validate/$s is in VALIDATE_PARALLEL but uses a shared context (repo or run), take it out of the list: $bad"
+done
+
 [ $fail -eq 0 ] && echo "cawk validate/vars done ----"
 exit $fail

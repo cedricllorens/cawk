@@ -72,7 +72,7 @@ t "ALL_ARCHIVE=yes FORCE=yes removes the recent archive" missing "$new"
 t "ALL_ARCHIVE=yes FORCE=yes removes the old archive" missing "$old"
 
 fill
-t "clean_force without ALL_ARCHIVE keeps the recent archive" gmake clean_archive_run_audit
+t "clean_archive_run_audit without ALL_ARCHIVE is accepted" gmake clean_archive_run_audit
 t "clean_archive_run_audit keeps the recent archive" exists "$new"
 
 t "check refused when the run contexts hold archives" refused gmake check_archive_guard
@@ -81,6 +81,30 @@ warned() { gmake check_archive_guard 2>&1 | grep -q "^cawk warning: named audits
 t "check warns that a named audit exists (package validation without configured audits)" warned
 rm -f "$new" "$old"
 [ "$foreign" -eq 1 ] || t "check_archive_guard passes without archive" gmake check_archive_guard
+
+# clean_archive_force reaches every context: run on a temporary REPORT_PATH only
+. common/cawk_tmpdir.sh
+T=$(mktemp -d) || exit 2
+trap 'rm -rf "$T"; cleanup' EXIT
+mkdir -p "$T/repo/archives"
+far="$T/repo/archives/far.tar.gz"
+touch -d '200 days ago' "$far"
+t "clean_archive_force without FORCE is refused" refused gmake clean_archive_force REPORT_PATH="$T"
+t "clean_archive_force without FORCE removes nothing" exists "$far"
+t "clean_archive_force FORCE=yes is accepted" gmake clean_archive_force FORCE=yes REPORT_PATH="$T"
+t "clean_archive_force FORCE=yes removes the old archive" missing "$far"
+
+# clean_archive_older: deprecated, only a warning, removes nothing whatever FORCE
+touch -d '200 days ago' "$far"
+older_warns() { gmake clean_archive_older FORCE=yes REPORT_PATH="$T" 2>&1 | grep -q "^cawk warning: clean_archive_older is deprecated"; }
+t "clean_archive_older shows the deprecated warning" older_warns
+t "clean_archive_older exits 0" gmake clean_archive_older REPORT_PATH="$T"
+t "clean_archive_older FORCE=yes removes nothing" exists "$far"
+rm -f "$far"
+
+# dry run only: clean_force removes the reports and the backups of every context
+no_purge() { out=$(gmake -n clean_force FORCE=yes) && ! echo "$out" | grep -q clean_archive; }
+t "clean_force runs no archive purge" no_purge
 
 echo "cawk archive-guard: $pass passed, $fail failed ----"
 [ "$fail" -eq 0 ]

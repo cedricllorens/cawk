@@ -21,6 +21,7 @@ if [ -d "reports/run_$AUDIT" ]; then
 	exit 2
 fi
 
+. common/cawk_tmpdir.sh
 W=$(mktemp -d) || exit 2
 pass=0
 fail=0

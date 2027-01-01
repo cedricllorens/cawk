@@ -4,7 +4,7 @@ Non-regression of the default sync scope (`database/sync_scopes/<audit>_inventor
 
 - **Run alone** (from the cawk root): `sh validate/sync-scope/run.sh`
 - **Run by**: `gmake check` (phase `check_validate`, every `validate/*/run.sh`)
-- **Creates**: a temporary audit, deleted on exit (`db_sync.txt` is verified unchanged)
+- **Creates**: a temporary audit, deleted on exit (its line is removed from `db_sync.txt`); runs in turn, not in `VALIDATE_PARALLEL`: its missing scope file case leaves `db_sync.txt` invalid for a moment, which fails a `check_database` of another suite
 - **Needs**: `gmake`
 
 Index of the suites: [../README.md](../README.md).

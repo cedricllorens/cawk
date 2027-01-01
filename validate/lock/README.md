@@ -8,7 +8,8 @@ Non-regression of the **db lock** (`support/Makefile.support.lock.mk`, `cawk_loc
 - the only `exit 1` while waiting is at `CAWK_LOCK_TIMEOUT` (and `CAWK_LOCK_TIMEOUT=0` never exits 1);
 - a lock whose pid is dead is stolen at once;
 - `CAWK_LOCK_HELD=db` skips the acquire (no self-deadlock for sub-makes) and the release never removes a foreign lock;
-- `cawk_lock_guard` refuses the all-audits targets while another run holds a lock, passes when this run holds it.
+- `cawk_lock_guard` refuses the targets of the context `run` while another gmake holds its marker, passes when this run holds it;
+- `check_database` takes the `db` lock **in read**: refused at once (`exit 1`, lock message) while a living pid holds it with `CAWK_LOCK_WAIT=no`, runs under the lock when it is free (its verdict on the shared databases is not tested, suites run in parallel change them).
 
 - **Run alone** (from the cawk root): `sh validate/lock/run.sh`
 - **Run by**: `gmake check` (phase `check_validate`, every `validate/*/run.sh`)

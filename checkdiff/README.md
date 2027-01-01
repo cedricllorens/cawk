@@ -2,6 +2,8 @@
 
 Quick access to debugging tools and documentation.
 
+> NOTE: `gmake check`, `gmake check_debug*`, `gmake check_track*` and `gmake check_validate` only validate a new cawk package version in an isolated environment (they clean the reports, the logs and the archives of every context) — never run them in production.
+
 ## Structure
 
 ```

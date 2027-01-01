@@ -1,0 +1,14 @@
+hostname R1-LOGINAUTH
+!
+username admin privilege 15 secret 9 $9$FAKEFAKEFAKE
+!
+aaa new-model
+aaa authentication login default group tacacs+ local
+!
+line con 0
+ exec-timeout 5 0
+!
+line vty 0 4
+ transport input ssh
+!
+end

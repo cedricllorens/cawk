@@ -1,4 +1,6 @@
 #!/bin/sh
+# color of the cawk messages, only on a terminal (common/cawk_color.sh, plain echo when it is not found)
+if [ -f common/cawk_color.sh ]; then . common/cawk_color.sh; else cawk_echo() { echo "$@"; }; fi
 #==============================================================================
 # File        : collector_common.sh
 # Purpose     : Shared helpers of the cawk collectors
@@ -30,7 +32,7 @@ collector_init() {
 	COLLECT_DEST=$2
 	COLLECT_ARGS=${3:-none}
 	if [ -z "$COLLECT_AUDIT" ] || [ -z "$COLLECT_DEST" ]; then
-		echo "cawk error: usage: <name>.collector.sh AUDIT DEST_DIR [ARGS] ----" >&2
+		cawk_echo "cawk error: usage: <name>.collector.sh AUDIT DEST_DIR [ARGS] ----" >&2
 		exit 2
 	fi
 	mkdir -p "$COLLECT_DEST" tmp || exit 2
@@ -49,7 +51,7 @@ collector_arg() {
 
 collector_require() {
 	for _cmd in "$@"; do
-		command -v "$_cmd" >/dev/null 2>&1 || { echo "cawk error: $_cmd is required by this collector ----" >&2; exit 2; }
+		command -v "$_cmd" >/dev/null 2>&1 || { cawk_echo "cawk error: $_cmd is required by this collector ----" >&2; exit 2; }
 	done
 }
 
@@ -101,12 +103,12 @@ collector_valid_number() {
 # The previous file is only replaced by a non-empty one, atomically.
 collector_store() {
 	if ! collector_valid_name "$1"; then
-		echo "cawk error: invalid device name <$1>, skipped ----" >&2
+		cawk_echo "cawk error: invalid device name <$1>, skipped ----" >&2
 		COLLECT_FAILED=1
 		return 1
 	fi
 	if [ ! -s "$2" ]; then
-		echo "cawk error: empty configuration for <$1>, previous configuration kept ----" >&2
+		cawk_echo "cawk error: empty configuration for <$1>, previous configuration kept ----" >&2
 		COLLECT_FAILED=1
 		return 1
 	fi

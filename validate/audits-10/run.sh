@@ -43,6 +43,7 @@ for a in $AUDITS; do
 done
 LOCKDIR=.cawk-lock
 
+. common/cawk_tmpdir.sh
 W=$(mktemp -d) || exit 1
 cleanup() {
 	[ -n "$mon" ] && kill "$mon" 2> /dev/null
@@ -85,7 +86,7 @@ dbsnap() { # $1 = prefix: sorted content of the central databases
 		e=txt; [ "$f" = db_nist_mappings ] && e=json
 		LC_ALL=C sort "database/$f.$e" > "$W/$1.$f" 2> /dev/null
 	done
-	cat database/db_sync.txt database/db_collect.txt database/db_email.txt database/db_postaudit.txt 2> /dev/null | LC_ALL=C sort > "$W/$1.dbconf"
+	cat database/db_sync.txt database/db_collect.txt database/db_email.txt database/db_preaudit.txt database/db_postaudit.txt 2> /dev/null | LC_ALL=C sort > "$W/$1.dbconf"
 }
 dbcmp() { # $1 $2 = prefixes
 	for f in db_info db_exception db_nist_mappings dbconf; do cmp -s "$W/$1.$f" "$W/$2.$f" || return 1; done
@@ -96,7 +97,15 @@ launch() {
 	( "$@" > "$W/log.$name" 2>&1; echo $? > "$W/rc.$name" ) &
 }
 rc_of() { cat "$W/rc.$1" 2> /dev/null; }
-nolockfile() { [ -z "$(ls -A "$LOCKDIR" 2> /dev/null)" ]; }
+# "name content" of every lock and marker. A failed command leaves its marker by design (dead owner, ignored by cawk):
+# those found at the start are not ours, nolockfile reports only a marker created or rewritten since
+markers() {
+	for m in "$LOCKDIR"/*; do
+		[ -e "$m" ] && printf '%s %s\n' "${m##*/}" "$(cat "$m" 2> /dev/null)"
+	done
+}
+markers > "$W/markers.before"
+nolockfile() { [ -z "$(markers | grep -vxF -f "$W/markers.before")" ]; }
 
 # ---------------------------------------------------------------- 0 initial state
 gmake catalog_build exceptions_build > "$W/init.log" 2>&1 || { echo "cawk error: initial catalog_build failed ----"; tail -n 10 "$W/init.log"; exit 1; }

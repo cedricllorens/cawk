@@ -1,0 +1,12 @@
+hostname R1-LOGINAUTH
+!
+line console
+ exec-timeout 15 0
+!
+line default
+ exec-timeout 15 0
+ transport input ssh
+!
+aaa authentication login default group tacacs+ local
+!
+end

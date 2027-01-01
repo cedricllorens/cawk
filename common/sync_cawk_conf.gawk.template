@@ -28,6 +28,21 @@
 # Note:     Assumes uniqueness of signatures between different vendors
 # ---------------------------------------------------------------------
 
+# absolute path: sync_run runs this program from confs/run_<audit>, a relative @include would not be found
+@include "%SED_ROOT_PATH%/common/cawk_color.gawk.template"
+
+# takes: msg = a `cawk error: ... ----` or `cawk warning: ... ----` message, fd = 1 (stdout)
+# gives: the message shown through cawk_paint and, when sync_run gives the file in the environment (CAWK_SYNC_LOG), the same text, plain, appended to
+# logs/run_<audit>/sync_run.<audit>.err (golden rule "errors and warnings in the .err"); a program run without sync_run only shows it
+function sync_log(msg, fd,   f) {
+    print cawk_paint(msg, fd)
+    f = ENVIRON["CAWK_SYNC_LOG"]
+    if (f != "") {
+        print msg >> f
+        close(f)
+    }
+}
+
 function shell_quote(str,   n, parts, out, i) {
 	n = split(str, parts, "'")
 	out = "'" parts[1]
@@ -225,14 +240,14 @@ function matches_os_regex(config_type, regex_os) {
 BEGIN {
 
     if (ARGC < 3) {
-        print "cawk error: usage: gawk -f sync_cawk_conf.gawk \"/dir1/,/dir2/\" \"regex_inventory\" \"file_list\" \"regex_os\" \"regex_path_exclude\" \"regex_inventory_exclude\" ----";
+        print cawk_paint("cawk error: usage: gawk -f sync_cawk_conf.gawk \"/dir1/,/dir2/\" \"regex_inventory\" \"file_list\" \"regex_os\" \"regex_path_exclude\" \"regex_inventory_exclude\" ----", 1);
         exit 1;
     }
 
     # diagnostic mode (gmake detect_conf in=FILE): print the supplier detected and the evidence, nothing is synced ----
     if (ARGV[1] == "detect_conf") {
         if ((getline probe < ARGV[2]) < 0) {
-            print "cawk error: configuration " ARGV[2] " not found ----" > "/dev/stderr";
+            print cawk_paint("cawk error: configuration " ARGV[2] " not found ----", 2) > "/dev/stderr";
             exit 1;
         }
         close(ARGV[2]);
@@ -254,7 +269,7 @@ BEGIN {
             print detected "\t" conf "\t" detect_why;
         }
         if (rc < 0) {
-            print "cawk error: list " ARGV[2] " not found ----" > "/dev/stderr";
+            print cawk_paint("cawk error: list " ARGV[2] " not found ----", 2) > "/dev/stderr";
             exit 1;
         }
         close(ARGV[2]);
@@ -314,7 +329,7 @@ BEGIN {
             print "cawk os list of inventory devices detected : " file_list
             # a scope file that does not exist is an error, never an empty scope ----
             if ((getline probe < file_list) < 0) {
-                print "cawk error: scope file " file_list " not found (db_sync.txt field 4, path relative to the cawk root, none = no scope) ----" > "/dev/stderr"
+                print cawk_paint("cawk error: scope file " file_list " not found (db_sync.txt field 4, path relative to the cawk root, none = no scope) ----", 2) > "/dev/stderr"
                 exit 1
             }
             close(file_list)
@@ -384,7 +399,7 @@ BEGIN {
 
         # check if devices exist under the directory
         if (src_prefix[i] == "") {
-            print "cawk error: empty directory ----"
+            sync_log("cawk error: empty directory ----", 1);
             continue
         }
         cmd = "find " shell_quote(src_prefix[i]) " \\( -type f -o -type l \\)"
@@ -458,7 +473,7 @@ BEGIN {
                         print "cawk soft link replaced (same name, the last one wins) == os:" type " conf:" file " link:" dst filename " regex_inventory:" regex_inventory " regex_os:" regex_os " regex_path_exclude:" regex_path_exclude " regex_inventory_exclude:" regex_inventory_exclude
                     } else {
                         # stdout on purpose: a message only, the sync goes on and does not exit 1
-                        print "cawk error: soft link not built for " file " (" dst filename ") ----"
+                        sync_log("cawk error: soft link not built for " file " (" dst filename ") ----", 1);
                     }
                 } else {
                     print "cawk soft link not built (skipped os not supported) ==  os:" type " conf:" file

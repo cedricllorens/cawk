@@ -1,4 +1,6 @@
 #!/bin/sh
+# color of the cawk messages, only on a terminal (common/cawk_color.sh, plain echo when it is not found)
+if [ -f common/cawk_color.sh ]; then . common/cawk_color.sh; else cawk_echo() { echo "$@"; }; fi
 
 # -----------------------------------------------------------------------
 # cawk is subject to a MIT open-source licence
@@ -22,7 +24,7 @@ echo "cawk analyzing phase $PHASE ----"
 echo ""
 
 if [ ! -d "reports" ]; then
-    echo "cawk error: reports directory not found ----"
+    cawk_echo "cawk error: reports directory not found ----"
     exit 1
 fi
 

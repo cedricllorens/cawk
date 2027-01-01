@@ -1,4 +1,7 @@
-<p align="left"><img src="logo/logo-cawk.svg" width="200" alt="cawk"></p>
+<p align="left"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/cawk-lockup-dark.png">
+  <img src="logo/cawk-lockup-light.png" width="300" alt="cawk">
+</picture></p>
 
 # cawk database formats
 
@@ -8,7 +11,7 @@ Reference split from [CLAUDE.md](../CLAUDE.md).
 
 cawk uses flat-file databases stored in the `database/` directory for managing audit-specific configurations and metadata.
 
-**`database/` is the user side, `common/` is the cawk system side.** `database/` holds the data and the rules of the installation (databases, `data_set/`, `sync_scopes/`, `censor/censor_regex.m4`, `scripts/database_*.script.sh`, `scripts/update_custom.script.sh` (your own script run by `gmake update_custom_run FORCE=yes` after a cawk update, empty by default, edited by the user), `collectors/`): saved by `backup_run*`, restored by `restore_run*`, never rewritten by a new cawk version. `common/` holds the code and the reference files shipped by cawk (`*.script.sh`, `censor/censor_regex_core.m4`, `database/db_nist800-53.txt`): never saved nor restored, replaced by every update, not to be edited. Two files go from `common/` to `database/` and are handled by `check_integrity`: `db_nist800-53.txt` (copied when missing or older, `.orig` kept once) and the template `common/censor/censor_regex.m4` (copied to `database/censor/censor_regex.m4` when that file lacks the include of the core, previous file kept in `.orig`).
+**`database/` is the user side, `common/` is the cawk system side.** `database/` holds the data and the rules of the installation (databases, `data_set/`, `sync_scopes/`, `censor/censor_regex.m4`, `scripts/database_*.script.sh`, `scripts/update_custom.script.sh` (your own script run by `gmake update_custom_run FORCE=yes` after a cawk update, empty by default, edited by the user), `collectors/`): saved by `backup_run*`, restored by `restore_run*`, never rewritten by a new cawk version. `common/` holds the code and the reference files shipped by cawk (`*.script.sh`, `censor/censor_regex_core.m4`, `database/db_nist800-53.txt`): never saved nor restored, replaced by every update, not to be edited. Two files go from `common/` to `database/` and are handled by `check_integrity`: `db_nist800-53.txt` (copied when missing or older, previous copy kept once in `.orig` with a `cawk warning:` repeated while it exists) and the template `common/censor/censor_regex.m4` (copied to `database/censor/censor_regex.m4` when that file lacks the include of the core, previous file kept in `.orig`).
 
 ### db_sync.txt
 
@@ -106,9 +109,30 @@ dst_emails : john@example.com
 cc_emails  : manager@example.com
 ```
 
+### db_preaudit.txt
+
+Lists the audits whose pre-audit script `database/scripts/database_preaudit.script` is run by `gmake preaudit_run audit=` and `gmake preaudit_run_audit` (an audit not listed is skipped with a `cawk warning:`, without failing), before the audit (ticket, maintenance window, VPN...).
+
+**Format:** Single field (1 field), one audit name per line, same format as `db_postaudit.txt`
+
+- Field 1: `audit_name` — Name of the audit context
+
+**Example:**
+
+```text
+client1
+client2
+```
+
+**Created by:** `gmake create_audit audit=AUDIT_NAME` (default entry), `gmake database_preaudit_add audit=AUDIT_NAME`
+
+**Viewed by:** `gmake database_view_preaudit` (also `database_view`), one `audit : AUDIT_NAME` block per line.
+
+**Missing file** (a `database/` restored from a version without it): `check_database` and `preaudit_run_audit` stop with a `cawk error:`, create it empty with `touch database/db_preaudit.txt`.
+
 ### db_postaudit.txt
 
-Stores post-audit request status for each audit context.
+Lists the audits whose post-audit script `database/scripts/database_postaudit.script` is run by `gmake postaudit_run audit=` and `gmake postaudit_run_audit` (an audit not listed is skipped with a `cawk warning:`, without failing), after the audit (ticket, archive, notification...).
 
 **Format:** Single field (1 field), one audit name per line
 
@@ -121,9 +145,11 @@ client1
 client2
 ```
 
-**Created by:** `gmake database_postaudit_add audit=AUDIT_NAME`
+**Created by:** `gmake create_audit audit=AUDIT_NAME` (default entry), `gmake database_postaudit_add audit=AUDIT_NAME`
 
 **Viewed by:** `gmake database_view_postaudit` (also `database_view`), one `audit : AUDIT_NAME` block per line.
+
+**Missing file**: `check_database` and `postaudit_run_audit` stop with a `cawk error:`, create it empty with `touch database/db_postaudit.txt`.
 
 ### db_info.txt
 
@@ -167,7 +193,7 @@ repo;6wind-linux;exc-001;name;yyyy-mm-dd;brief business context
 
 ### db_nist800-53.txt
 
-Reference list of the NIST 800-53 controls the tests map to. The file shipped by cawk is `common/database/db_nist800-53.txt` (never saved nor restored); `database/db_nist800-53.txt` is its working copy, created when missing and replaced (previous copy kept once in `.orig`) when older than the shipped file, by `check_integrity` (first control of `check_repo` and `check_run`). A copy edited later than the shipped file is kept.
+Reference list of the NIST 800-53 controls the tests map to. The file shipped by cawk is `common/database/db_nist800-53.txt` (never saved nor restored); `database/db_nist800-53.txt` is its working copy, created when missing and replaced when older (previous copy saved once in `.orig`, with a `cawk warning:`, nothing replaced while the `.orig` exists) than the shipped file, by `check_integrity` (first control of `check_repo` and `check_run`). A copy edited later than the shipped file is kept.
 
 **Format:** Semicolon-separated fields (4 fields), header `nist_id;category;description;applicable_suppliers`
 
@@ -185,7 +211,7 @@ AC-2;Access Control;Ensure account management is implemented;all
 
 ### censor_regex
 
-Regexes used by `common/censor.gawk`, generated (`%: %.m4` rule) from two independent files — the **core rules shipped by cawk** `common/censor/censor_regex_core.m4` (replaced by every new version, never saved nor restored, do not edit) and **the rules of the installation** `database/censor/censor_regex.m4` (the only file to edit to control the censor module: it includes the core with `include(`censor_regex_core.m4')dnl`, then holds your own rules, saved and restored with `database/` and never rewritten by cawk). The include line is mandatory. When `check_integrity` (first control of `check_repo` and `check_run`) finds a `database/censor/censor_regex.m4` without it (a file restored from an older backup, an install from before the core), it saves the file once as `censor_regex.m4.orig` and replaces it by the template `common/censor/censor_regex.m4`; while a `.orig` without include exists the integrity phase stops with `cawk error: ... ----` (exit 1) until you copy your own rules after the include and destroy the `.orig` (`rm database/censor/censor_regex.m4.orig`), so a rule of yours can never be dropped without notice. Never edit the generated `censor_regex` (overwritten at the next `censor_*`).
+Regexes used by `common/censor.gawk`, generated (`%: %.m4` rule) from two independent files — the **core rules shipped by cawk** `common/censor/censor_regex_core.m4` (replaced by every new version, never saved nor restored, do not edit) and **the rules of the installation** `database/censor/censor_regex.m4` (the only file to edit to control the censor module: it includes the core with `include(`censor_regex_core.m4')dnl`, then holds your own rules, saved and restored with `database/` and never rewritten by cawk). The include line is mandatory. When `check_integrity` (first control of `check_repo` and `check_run`) finds a `database/censor/censor_regex.m4` without it (a file restored from an older backup, an install from before the core), it saves the file once as `censor_regex.m4.orig` and replaces it by the template `common/censor/censor_regex.m4`; a `cawk warning:` comes back at every run while the `.orig` exists, until you copy your own rules after the include and destroy it (`rm database/censor/censor_regex.m4.orig && gmake clean`); only a file without include while a `.orig` already exists is a `cawk error:`, so a rule of yours can never be dropped without notice. Never edit the generated `censor_regex` (overwritten at the next `censor_*`).
 
 **Format:** one macro of `m4/cawk_censor.m4` per line, not nested, the argument is a quoted gawk extended regex (must not match an empty string). The generated file is gawk code (`censor_apply()`, one statement per macro, applied in order, the regexes are regex constants so a regex must not contain an unescaped `/`: write `[/]`) `@include`d by `common/censor.gawk`; the text matched by the group 1 is kept, the rest of the match is replaced by the word (`CENSORED` by default).
 
@@ -206,7 +232,7 @@ censor_match(`secret +[^ ]+')
 censor_ignore(`community +[^ ]+')
 ```
 
-`confs.<supplier>.censored`, `logs/<context>.censored` and `reports/<context>.censored` directories are generated (rebuilt at each run) and ignored by `catalog_*` and `gitcheck`.
+`confs.<supplier>.censored`, `logs/<context>.censored` and `reports/<context>.censored` directories are generated (rebuilt at each run) and ignored by `catalog_*` and `check_git`.
 
 `common/censor.gawk` with `CENSOR_CSV=yes` (used by `SECRETSCAN=yes`) censors cawk csv reports: only the error_line (fields 3 to NF-3, it may hold `;`) goes through `censor_apply()`, its result loses any `;`, CR and LF so the line keeps its 6 columns, the 5 other columns are copied and checked identical, a line with fewer than 6 fields stops the censorship (`cawk error: censor: ...`), `X.csv` is written into `X.censored.csv`.
 
@@ -225,12 +251,13 @@ gmake database_sync_add audit=client1 dir=/conf/,/conf/backup/ \
 gmake database_email_add audit=client1 dst=john@example.com,jane@example.com \
       cc=manager@example.com
 
+gmake database_preaudit_add audit=client1
 gmake database_postaudit_add audit=client1
 ```
 
 ### Format Check
 
-`gmake check_database` (also a phase of `gmake check`, right after `catalog_build` and `exceptions_build`) checks one by one every `.txt` database above — `db_sync.txt`, `db_collect.txt`, `db_email.txt`, `db_postaudit.txt`, `db_exception.txt`, `db_info.txt`, `db_nist800-53.txt`, and `psirt_scopes/psirt_os_inventory_scope.txt` (optional, checked when present) — against the format of this document and prints one explicit error per bad line:
+`gmake check_database` (also a phase of `gmake check`, right after `catalog_build` and `exceptions_build`) checks one by one every `.txt` database above — `db_sync.txt`, `db_collect.txt`, `db_email.txt`, `db_preaudit.txt`, `db_postaudit.txt`, `db_exception.txt`, `db_info.txt`, `db_nist800-53.txt`, and `psirt_scopes/psirt_os_inventory_scope.txt` (optional, checked when present) — against the format of this document and prints one explicit error per bad line:
 
 - field count and headers, empty fields, duplicate entries (audit, test, control, device)
 - `db_sync`: validity of the extended regexes, existence of the `scope_file`

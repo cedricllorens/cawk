@@ -61,6 +61,7 @@ out=$(complete_words gmake zzzz_no_such_target) || nok "completion of an unknown
 [ -z "$out" ] || nok "unknown word completes to <$out>"
 
 # outside a cawk root: no candidate from cawk, no error
+. common/cawk_tmpdir.sh
 tmpdir=$(mktemp -d) || { echo "cawk error: validate/completion: mktemp failed ----"; exit 1; }
 root=$(pwd)
 out=$(cd "$tmpdir" && bash -c ". $root/support/cawk-completion.bash; COMP_WORDS=(gmake stat); COMP_CWORD=1; _cawk_complete; echo \"\${COMPREPLY[@]}\"" 2>&1) || nok "completion outside a cawk root fails"

@@ -2,7 +2,7 @@
 # cawk is subject to a MIT open-source licence
 # please refer to the MIT licence file for further information
 # ------------------------------------------------------------
-# cawk is Copyright (C) 2024-2026 by Cedric Llorens
+# cawk is Copyright (C) 2024-2027 by Cedric Llorens
 # ------------------------------------------------------------
 # role : test compilation and validation: tests_repo, tests_run, tests_check_nok, check_test, check_test_repo, check_test_run
 # (see CLAUDE.md, Build System Architecture)
@@ -11,18 +11,46 @@
 .PHONY: \
   tests_check tests_check_nok tests_common check_test check_test_repo check_test_run check_confs check_confs_args \
   tests_repo tests_run tests_run_audit tests_run_audit_copy  \
-  tests_run_copy tests_target_common tests_target_repo tests_target_run
+  tests_run_copy tests_reset_standalone tests_target_common tests_target_repo tests_target_run \
+  tests_compile_repo tests_compile_run
 
 
-tests_target_common: $(TESTS_COMMON_TEMPLATE:.gawk.template=.gawk) $(TESTS_COMMON_SH:.script.sh=.script)
+# first prerequisite of the targets that compile when run alone: empties the error staging of the context (see cawk_err_reset_standalone)
+tests_reset_standalone:
+	@$(call cawk_err_reset_standalone)
 
-tests_check: tests_target_common tests_target_repo tests_target_run
+tests_target_common: $(TESTS_COMMON_TEMPLATE:.gawk.template=.gawk) $(TESTS_COMMON_SH:.script.sh=.script) $(SPECIAL_COMMON)
+
+tests_check: check_hold.tests_check tests_target_common tests_target_repo tests_target_run
 	find -H tests -name '*.gawk' -type f -exec common/check_test.gawk {} \; | awk '/cawk test pass/ {print "\033[32m" $$0 "\033[0m"} !/cawk test pass/ {print "\033[31m" $$0 "\033[0m"}'
 	$(ECHO) "cawk tests_check done ----"
+	@$(call cawk_flow_release,tests_check)
 
-tests_check_nok: check_audit check_deprecated_names tests_target_common tests_target_repo tests_target_run
+tests_check_nok: check_audit check_hold.tests_check_nok check_deprecated_names tests_target_common tests_target_repo tests_target_run
 	if find -H $(if $(strip $(audit)),$(TESTS_PATH)/run_$(strip $(audit)),tests) -name '*.gawk' -type f -exec common/check_test.gawk {} \; | awk '/cawk test pass/ {print "\033[32m" $$0 "\033[0m"} !/cawk test pass/ {print "\033[31m" $$0 "\033[0m"}' | $(EGREP) "^.{0,12}cawk error:"; then $(ECHO) "cawk error: tests_check failed$(if $(strip $(audit)), (audit=$(strip $(audit))),) ----"; exit 1; fi
 	$(ECHO) "cawk $(TESTS_CHECK_LABEL)$(if $(strip $(audit)), audit=$(strip $(audit)),) done ----"
+	@$(call cawk_flow_release,tests_check_nok)
+
+# MACRO: cawk_check_test_rebuilt — the one message of a compiled file removed and rebuilt by check_test* (the test, then its exceptions)
+# $(1) = compiled file (shell expression); uses $$name, $$supplier and $$t of cawk_check_test_body (name carries audit=X)
+define cawk_check_test_rebuilt
+$(ECHO) "cawk $$name supplier=$$supplier test=$$t : compiling $(1) (removed, rebuilt from its source) ----"
+endef
+
+# MACRO: cawk_check_test_filter — results $$res of one test split by the compiled exceptions $$exc_out (same grep -E -f as cawk_chk_exceptions_split)
+# prints the results not covered by an exception, then the number of errors covered; a missing exceptions file (no exceptions source)
+# or an empty one filters nothing; an invalid regular expression (grep exit above 1) is a cawk error and exit 1.
+define cawk_check_test_filter
+if [ -s "$$exc_out" ]; then \
+		$(EGREP) -v -f "$$exc_out" "$$res" > "$$res.unc"; rc=$$?; \
+		[ $$rc -le 1 ] || { $(ECHO) "cawk error: $$exc_out holds an invalid regular expression (grep exit $$rc), the results of $$t cannot be filtered by the exceptions ----"; exit 1; }; \
+		$(EGREP) -f "$$exc_out" "$$res" > "$$res.cov"; rc=$$?; \
+		[ $$rc -le 1 ] || { $(ECHO) "cawk error: $$exc_out holds an invalid regular expression (grep exit $$rc), the results of $$t cannot be filtered by the exceptions ----"; exit 1; }; \
+		cat "$$res.unc"; \
+		nexc=$$({ $(EGREP) ';error' "$$res.cov" || true; } | wc -l); \
+		$(ECHO) "cawk $$name supplier=$$supplier test=$$t : $$nexc error(s) covered by an exception ($$exc_out) ----"; \
+	else cat "$$res"; fi
+endef
 
 # check_test, check_test_repo, check_test_run : run one compiled test on every conf of one supplier of one context
 # (audit is a command line variable: exported to the recipe environment, read as $$audit in the shell, never expanded in a command line)
@@ -43,17 +71,31 @@ supplier='$(strip $(supplier))'; t='$(strip $(test))'; \
 	fi; \
 	nb=$$(find "$$conf_dir" $(FIND_CONF_SELECT) | wc -l); \
 	if [ "$$nb" -eq 0 ]; then $(ECHO) "cawk warning: $$name supplier=$$supplier test=$$t : $$conf_dir holds no conf, nothing tested ($$fill) ----"; exit 0; fi; \
-	if [ ! -f "$$test_file" ]; then \
-		$(ECHO) "cawk $$name supplier=$$supplier test=$$t : compiling $$test_file ----"; \
+	$(call cawk_run_guard,$$ctx); $(call cawk_run_begin,$$ctx,check_test); trap '$(call cawk_run_end,$$ctx,check_test)' EXIT INT TERM HUP; \
+	if [ -f "$$test_file.template" ] || [ -f "$$test_file.m4" ] || [ -f "$$test_file.include" ] || [ -f "$$test_file.include.m4" ]; then \
+		$(call cawk_check_test_rebuilt,$$test_file); \
+		rm -f "$$test_file"; \
 		$(GMAKE) --no-print-directory "$$test_file" $$cargs || { $(ECHO) "cawk error: failed to compile $$test_file ----"; exit 1; }; \
+		[ -x "$$test_file" ] || { $(ECHO) "cawk warning: $$name supplier=$$supplier test=$$t : $$test_file not installed (compile check failed), nothing tested ----"; $(call cawk_err_summary,$(LOGS_PATH)/phase_err_$$ctx/*.err); exit 0; }; \
 	fi; \
+	exc="$(EXCEPTION_PATH)/$$ctx/exceptions.$$supplier.m4"; exc_out="$${exc%.m4}"; \
+	if [ -f "$$exc" ]; then \
+		$(call cawk_check_test_rebuilt,$$exc_out); \
+		cerr="$(TESTS_TMP)/check_test_exc.$$$$.err"; mkdir -p "$(TESTS_TMP)"; : > "$$cerr"; \
+		rm -f "$$exc_out"; \
+		$(call cawk_exception_compile_file,"$$cerr"); \
+		if [ ! -f "$$exc_out" ] || [ -s "$$cerr" ]; then cat "$$cerr"; rm -f "$$cerr"; $(ECHO) "cawk error: failed to compile $$exc_out from $$exc ----"; exit 1; fi; \
+		rm -f "$$cerr"; \
+	fi; \
+	res="$(TESTS_TMP)/check_test.$$$$.csv"; trap 'rm -f "$$res" "$$res.unc" "$$res.cov"; $(call cawk_run_end,$$ctx,check_test)' EXIT INT TERM HUP; \
 	$(ECHO) "cawk $$name supplier=$$supplier test=$$t : $$nb conf(s) ----"; \
-	find "$$conf_dir" $(FIND_CONF_SELECT) -exec "$$test_file" {} + || { $(ECHO) "cawk error: $$name supplier=$$supplier test=$$t failed: $$test_file did not exit 0 on $$conf_dir (see the messages above) ----"; exit 1; }; \
+	find "$$conf_dir" $(FIND_CONF_SELECT) -exec "$$test_file" {} + > "$$res" || { cat "$$res"; $(ECHO) "cawk error: $$name supplier=$$supplier test=$$t failed: $$test_file did not exit 0 on $$conf_dir (see the messages above) ----"; exit 1; }; \
+	$(call cawk_check_test_filter); \
 	$(ECHO) "cawk $$name supplier=$$supplier test=$$t done ----"
 endef
 
 # check_test audit=AUDIT_NAME supplier=SUPPLIER test=TEST.gawk : named audit only (audit= mandatory)
-check_test: check_audit check_supplier tests_target_common
+check_test: check_audit check_supplier tests_reset_standalone tests_target_common
 	@usage="$(GMAKE) check_test audit=<name> supplier=<supplier> test=<test>.gawk"; \
 	[ -n "$$audit" ] || { $(ECHO) "cawk error: audit= must be set (usage: $$usage) ----"; exit 1; }; \
 	name="check_test audit=$$audit"; ctx="run_$$audit"; build="tests_run audit=$$audit"; fill="fill it with: $(GMAKE) sync_run audit=$$audit"; cargs="audit=$$audit"; \
@@ -61,12 +103,12 @@ check_test: check_audit check_supplier tests_target_common
 
 # check_test_repo / check_test_run supplier=SUPPLIER test=TEST.gawk : contexts repo (tests/repo on confs/repo) and run (tests/run on confs/run)
 # only supplier= and test=: the context comes from the target, the recipe never reads audit (neither do the compile rules of %.gawk)
-check_test_repo: check_supplier tests_target_common
+check_test_repo: check_supplier tests_reset_standalone tests_target_common
 	@usage="$(GMAKE) check_test_repo supplier=<supplier> test=<test>.gawk"; \
-	name="check_test_repo"; ctx="repo"; build="tests_repo"; fill="add a demo conf in $(CONFS_PATH)/repo/confs.<supplier>/"; cargs=""; \
+	name="check_test_repo"; ctx="repo"; build="tests_repo"; fill="add a demo conf in $(CONFS_PATH)/repo/confs.<supplier>/"; cargs="CAWK_CONTEXT=repo"; \
 	$(cawk_check_test_body)
 
-check_test_run: check_supplier tests_target_common
+check_test_run: check_supplier tests_reset_standalone tests_target_common
 	@usage="$(GMAKE) check_test_run supplier=<supplier> test=<test>.gawk"; \
 	name="check_test_run"; ctx="run"; build="tests_run"; fill="fill it with: $(GMAKE) sync_run"; cargs=""; \
 	$(cawk_check_test_body)
@@ -79,8 +121,8 @@ check_test_run: check_supplier tests_target_common
 # every intermediate file lives in tmp/check_confs.<pid>/ (removed on exit by a trap), nothing is written in database/,
 # reports/, confs/ nor backup/ (no db lock, no run marker: several check_confs and check_run can run together).
 # Steps: 1 files found (*.censored excluded), 2 supplier of each file (sync_cawk_conf.gawk detect_list, the rules of the
-# sync), 3 crlf (CRLF=yes) and badformat (BADFORMAT=yes) confs set aside, 4 one list per supplier, 5 tests compiled when
-# missing or older than their source, 6 each test run once on all the confs of its supplier (xargs, ARG_MAX safe),
+# sync), 3 crlf (CRLF=yes) and badformat (BADFORMAT=yes) confs set aside, 4 one list per supplier, 5 tests compiled by make when
+# missing or older than their source, support/tests.sed or m4/cawk.m4, 6 each test run once on all the confs of its supplier (xargs, ARG_MAX safe),
 # 7 results merged, 8 report (common/check_confs_report.gawk), 9 out= written, censored when SECRETSCAN=yes.
 # CAWK_SYSNAME is emptied for the tests: the report reads the standard 6-field csv of print_err.
 # -------------------------------------------------------------------------------------------
@@ -105,7 +147,8 @@ check_confs_args:
 
 check_confs: check_confs_args check_audit check_supplier tests_target_common $(if $(and $(strip $(out)),$(filter yes,$(strip $(SECRETSCAN)))),check_censor_core $(DATABASE_PATH)/censor/censor_regex)
 	@c=$(call cawk_raw_sq,confs); o=$(call cawk_raw_sq,out); sup='$(strip $(supplier))'; \
-	if [ -n "$(strip $(audit))" ]; then ctx="run_$(strip $(audit))"; cargs="audit=$(strip $(audit))"; elif [ "$(strip $(tests))" = "run" ]; then ctx="run"; cargs=""; else ctx="repo"; cargs=""; fi; \
+	if [ -n "$(strip $(audit))" ]; then ctx="run_$(strip $(audit))"; cargs="audit=$(strip $(audit))"; elif [ "$(strip $(tests))" = "run" ]; then ctx="run"; cargs=""; else ctx="repo"; cargs="CAWK_CONTEXT=repo"; fi; \
+	rm -f "$(LOGS_PATH)/phase_err_$$ctx"/*.err; \
 	d="$(TESTS_TMP)/check_confs.$$$$"; \
 	trap 'rm -rf "$$d"' EXIT; trap 'exit 1' HUP INT TERM; \
 	mkdir -p "$$d/by_supplier" "$$d/tests" "$$d/results" || { $(ECHO) "cawk error: check_confs cannot create $$d ----"; exit 1; }; \
@@ -167,17 +210,12 @@ check_confs: check_confs_args check_audit check_supplier tests_target_common $(i
 			rm -f "$$l"; continue; \
 		fi; \
 		printf '%s\n' "$$s" >> "$$d/tested.txt"; \
-		: > "$$d/tests/$$s.build"; \
-		while IFS= read -r t; do \
-			if [ ! -f "$$t" ]; then printf '%s\n' "$$t" >> "$$d/tests/$$s.build"; \
-			elif [ -n "$$(find "$$t.template" "$$t.m4" -newer "$$t" 2>/dev/null)" ]; then printf '%s\n' "$$t" >> "$$d/tests/$$s.build"; fi; \
-		done < "$$d/tests/$$s.tests"; \
-		if [ -s "$$d/tests/$$s.build" ]; then \
-			$(ECHO) "cawk check_confs : $$s : compiling $$(wc -l < "$$d/tests/$$s.build") test(s) of $$tdir ----"; \
-			tr '\n' '\0' < "$$d/tests/$$s.build" | xargs -0 $(GMAKE) --no-print-directory $$cargs > "$$d/tests/$$s.build.log" 2>&1 || { cat "$$d/tests/$$s.build.log"; $(ECHO) "cawk error: check_confs : compiling the tests of $$tdir failed ----"; exit 1; }; \
+		if ! tr '\n' '\0' < "$$d/tests/$$s.tests" | xargs -0 $(GMAKE) --no-print-directory -q $$cargs > /dev/null 2>&1; then \
+			$(ECHO) "cawk check_confs : $$s : compiling the tests of $$tdir missing or older than their source ----"; \
+			tr '\n' '\0' < "$$d/tests/$$s.tests" | xargs -0 $(GMAKE) --no-print-directory $$cargs > "$$d/tests/$$s.build.log" 2>&1 || { cat "$$d/tests/$$s.build.log"; $(ECHO) "cawk error: check_confs : compiling the tests of $$tdir failed ----"; exit 1; }; \
 		fi; \
 		while IFS= read -r t; do \
-			if [ ! -x "$$t" ]; then $(ECHO) "cawk error: check_confs : $$t is missing or not executable after the compile ----"; exit 1; fi; \
+			if [ ! -x "$$t" ]; then $(ECHO) "cawk warning: check_confs : $$t not installed (compile check failed), not run ----"; continue; fi; \
 			printf '%s\t%s\n' "$$s" "$${t##*/}" >> "$$d/tests.tsv"; \
 			tr '\n' '\0' < "$$l" | CAWK_SYSNAME= xargs -0 "$$t" >> "$$d/results/$$s.csv" 2>>"$$d/results/$$s.err" || { cat "$$d/results/$$s.err"; $(ECHO) "cawk error: check_confs : $$t did not exit 0 on the $$s confs (see the messages above) ----"; exit 1; }; \
 		done < "$$d/tests/$$s.tests"; \
@@ -202,9 +240,17 @@ check_confs: check_confs_args check_audit check_supplier tests_target_common $(i
 			$(ECHO) "cawk check_confs : results written to $$o (not censored, SECRETSCAN=no) ----"; \
 		fi; \
 	fi; \
+	$(call cawk_err_summary,$(LOGS_PATH)/phase_err_$$ctx/*.err); \
 	$(ECHO) "cawk check_confs done ----"
 
-tests_target_repo: tests_target_common \
+# tests_target_repo / tests_target_run : every test of the context compiled by a sub-make -j MAKE_J (cawk_tests_compile_par) on tests_compile_repo / tests_compile_run
+tests_target_repo: tests_target_common
+	+@$(call cawk_tests_compile_par,tests_compile_repo)
+
+tests_target_run: tests_target_common
+	+@$(call cawk_tests_compile_par,tests_compile_run)
+
+tests_compile_repo: \
 		$(SUPPLIER_M4_REPO_FILES) \
 		$(SUPPLIER_M4_REPO_PSIRT_FILES) \
 		$(SUPPLIER_TEMPLATE_REPO_FILES) \
@@ -212,7 +258,7 @@ tests_target_repo: tests_target_common \
 		$(SUPPLIER_INCLUDE_REPO_PSIRT_FILES) \
 		$(SUPPLIER_INCLUDEM4_REPO_PSIRT_FILES)
 
-tests_target_run: tests_target_common \
+tests_compile_run: \
 		$(SUPPLIER_M4_RUN_FILES) \
 		$(SUPPLIER_M4_RUN_PSIRT_FILES) \
 		$(SUPPLIER_TEMPLATE_RUN_FILES) \
@@ -220,40 +266,47 @@ tests_target_run: tests_target_common \
 		$(SUPPLIER_INCLUDE_RUN_PSIRT_FILES) \
 		$(SUPPLIER_INCLUDEM4_RUN_PSIRT_FILES)
 
-tests_common: tests_target_common
+tests_common: tests_reset_standalone tests_target_common
+	@$(call cawk_err_summary_standalone)
 	$(ECHO) "cawk tests_common done ----"
 
-tests_repo: tests_target_repo
+tests_repo: check_hold_repo.tests_repo tests_reset_standalone tests_target_repo
+	@$(call cawk_err_summary_standalone)
 	$(ECHO_INFO) "cawk tests_repo done ----"
+	@$(call cawk_repo_release,tests_repo)
 
 # -----
 # OVERWRITE : if tests exist at target, tests are copied
 # -----
-tests_run_copy:
+tests_run_copy: check_not_exclusive check_hold.tests_run_copy
 	@RUN_TARGET="$(TESTS_PATH)/run"; \
 	if [ -n "$(audit)" ]; then RUN_TARGET="$(TESTS_PATH)/run_$(audit)"; fi; \
+	E="$(call cawk_copy_errfile,tests_copy)"; \
+	mkdir -p "$$(dirname "$$E")" && : > "$$E" || { $(ECHO) "cawk error: cannot write $$E ----"; exit 1; }; \
 	for supplier in $(SUPPLIER_SCOPE); do \
 		if [ ! -d "$(TESTS_PATH)/repo/tests.$$supplier" ]; then \
-			m="$(TESTS_PATH)/repo/tests.$$supplier does not exist"; $(call cawk_phase_err,tests_copy); \
+			m="$(TESTS_PATH)/repo/tests.$$supplier does not exist"; $(call cawk_log_msg,error,"$$E"); \
 		elif [ -d "$(TESTS_PATH)/repo/tests.$$supplier" ]; then \
-			$(ECHO) "cawk tests_run_copy $$supplier to $$RUN_TARGET start ----"; \
-			mkdir -p $$RUN_TARGET/tests.$$supplier || true; \
-			find $(TESTS_PATH)/repo/tests.$$supplier -name "*.template" -exec cp -v {} $$RUN_TARGET/tests.$$supplier/ \; 2>/dev/null || true; \
-			find $(TESTS_PATH)/repo/tests.$$supplier -name "*.m4" -exec cp -v {} $$RUN_TARGET/tests.$$supplier/ \; 2>/dev/null || true; \
-			$(ECHO) "cawk tests_run_copy $$supplier to $$RUN_TARGET done ----"; \
+			$(ECHO) "cawk tests_run_copy supplier=$$supplier to=$$RUN_TARGET start ----"; \
+			mkdir -p $$RUN_TARGET/tests.$$supplier || { m="cannot create $$RUN_TARGET/tests.$$supplier"; $(call cawk_log_msg,error,"$$E"); }; \
+			$(call cawk_copy_files,$(TESTS_PATH)/repo/tests.$$supplier,*.template,$$RUN_TARGET/tests.$$supplier); \
+			$(call cawk_copy_files,$(TESTS_PATH)/repo/tests.$$supplier,*.m4,$$RUN_TARGET/tests.$$supplier); \
+			$(ECHO) "cawk tests_run_copy supplier=$$supplier to=$$RUN_TARGET done ----"; \
 		fi; \
 		if [ ! -d "$(TESTS_PATH)/repo/tests.$$supplier.psirt" ]; then \
-			m="$(TESTS_PATH)/repo/tests.$$supplier.psirt does not exist"; $(call cawk_phase_err,tests_copy); \
+			m="$(TESTS_PATH)/repo/tests.$$supplier.psirt does not exist"; $(call cawk_log_msg,error,"$$E"); \
 		elif [ -d "$(TESTS_PATH)/repo/tests.$$supplier.psirt" ]; then \
-			$(ECHO) "cawk tests_run_copy $$supplier.psirt to $$RUN_TARGET start ----"; \
-			mkdir -p $$RUN_TARGET/tests.$$supplier.psirt || true; \
-			find $(TESTS_PATH)/repo/tests.$$supplier.psirt -name "*.template" -exec cp -v {} $$RUN_TARGET/tests.$$supplier.psirt/ \; 2>/dev/null || true; \
-			find $(TESTS_PATH)/repo/tests.$$supplier.psirt -name "*.m4" -exec cp -v {} $$RUN_TARGET/tests.$$supplier.psirt/ \; 2>/dev/null || true; \
-			find $(TESTS_PATH)/repo/tests.$$supplier.psirt -name "*.include" -exec cp -v {} $$RUN_TARGET/tests.$$supplier.psirt/ \; 2>/dev/null || true; \
-			$(ECHO) "cawk tests_run_copy $$supplier.psirt to $$RUN_TARGET done ----"; \
+			$(ECHO) "cawk tests_run_copy supplier=$$supplier.psirt to=$$RUN_TARGET start ----"; \
+			mkdir -p $$RUN_TARGET/tests.$$supplier.psirt || { m="cannot create $$RUN_TARGET/tests.$$supplier.psirt"; $(call cawk_log_msg,error,"$$E"); }; \
+			$(call cawk_copy_files,$(TESTS_PATH)/repo/tests.$$supplier.psirt,*.template,$$RUN_TARGET/tests.$$supplier.psirt); \
+			$(call cawk_copy_files,$(TESTS_PATH)/repo/tests.$$supplier.psirt,*.m4,$$RUN_TARGET/tests.$$supplier.psirt); \
+			$(call cawk_copy_files,$(TESTS_PATH)/repo/tests.$$supplier.psirt,*.include,$$RUN_TARGET/tests.$$supplier.psirt); \
+			$(ECHO) "cawk tests_run_copy supplier=$$supplier.psirt to=$$RUN_TARGET done ----"; \
 		fi; \
 	done; \
+	$(call cawk_err_summary,"$$E"); \
 	$(ECHO) "cawk tests_run_copy done ----"
+	@$(call cawk_flow_release,tests_run_copy)
 
 tests_run_audit_copy:
 	$(RUN_DIRS_FIND) | while read -r dir; do \
@@ -261,8 +314,10 @@ tests_run_audit_copy:
 	done
 	$(ECHO) "cawk tests_run_audit_copy done ----"
 
-tests_run: check_audit tests_target_run
+tests_run: check_audit check_hold.tests_run tests_reset_standalone tests_target_run
+	@$(call cawk_err_summary_standalone)
 	$(ECHO_INFO) "cawk tests_run audit=${audit} done ----"
+	@$(call cawk_flow_release,tests_run)
 
 tests_run_audit:
 	@$(RUN_DIRS_FIND) | while read -r dir; do \

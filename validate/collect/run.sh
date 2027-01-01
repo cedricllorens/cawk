@@ -21,6 +21,7 @@ if [ -d "reports/run_$AUDIT" ]; then
 	exit 2
 fi
 
+. common/cawk_tmpdir.sh
 W=$(mktemp -d)
 pass=0
 fail=0
@@ -210,7 +211,7 @@ t "database_collect_add sync=yes: db_sync.txt references the collect directory" 
 t "database_view shows db_collect.txt" sh -c "gmake database_view | grep -A1 '^audit *: $AUDIT\$' | grep -q '^collector : rsync'"
 t "database_view_collect shows db_collect.txt" sh -c "gmake database_view_collect | grep -A1 '^audit *: $AUDIT\$' | grep -q '^collector : rsync'"
 t "database_view_collect shows the field format and an example before the closing separator" sh -c "gmake database_view_collect | sed -n '/^format  *: audit collector args/,/^-----/p' | grep -q '^example'"
-t "database_view shows the field format of every database" sh -c "[ \$(gmake database_view | grep -c '^format  *: audit') -eq 4 ]"
+t "database_view shows the field format of every database" sh -c "[ \$(gmake database_view | grep -c '^format  *: audit') -eq 5 ]"
 t "database_view_sync shows the field format" sh -c "gmake database_view_sync | grep -q '^format  *: audit sync_paths'"
 t "database_collect_add replaces the default entry" sh -c "[ \$(grep -c '^$AUDIT ' database/db_collect.txt) -eq 1 ]"
 t "database_view shows db_collect.txt before db_sync.txt" sh -c "gmake database_view | grep 'cawk view' | sed -n 1p | grep -q db_collect.txt"

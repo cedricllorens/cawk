@@ -1,4 +1,6 @@
 #!/bin/sh
+# color of the cawk messages, only on a terminal (common/cawk_color.sh, plain echo when it is not found)
+if [ -f common/cawk_color.sh ]; then . common/cawk_color.sh; else cawk_echo() { echo "$@"; }; fi
 
 # ---------------------------------------------------------------------
 # cawk is subject to a MIT open-source licence
@@ -17,11 +19,11 @@ export LC_ALL
 DB=database
 
 if [ ! -f Makefile ] || [ ! -d "$DB" ]; then
-	echo "cawk error: run this script from the cawk root ----"
+	cawk_echo "cawk error: run this script from the cawk root ----"
 	exit 2
 fi
 if [ -z "$1" ]; then
-	echo "cawk error: the supplier scope is missing ----"
+	cawk_echo "cawk error: the supplier scope is missing ----"
 	exit 2
 fi
 
@@ -33,7 +35,7 @@ export CAWK_SUPPLIERS
 CAWK_MAIL_RE="[A-Za-z0-9!#\$%&'*+/=?^_\`{|}~-]+(\\.[A-Za-z0-9!#\$%&'*+/=?^_\`{|}~-]+)*@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?"
 export CAWK_MAIL_RE
 
-W=$(mktemp -d) || { echo "cawk error: cannot create a temporary directory ----"; exit 2; }
+W=$(mktemp -d) || { cawk_echo "cawk error: cannot create a temporary directory ----"; exit 2; }
 trap 'rm -rf "$W"' EXIT INT TERM
 
 TAB=$(printf '\t')
@@ -49,13 +51,13 @@ check_db() {
 	: > "$W/req"
 	: > "$W/dberr"
 	gawk -v db="$f" -v reqpath="$W/req" -v fdate="$3" "$2" "$f" >> "$W/dberr" 2>&1 || {
-		echo "cawk error: gawk failed on $f ----" >> "$W/dberr"
+		cawk_echo "cawk error: gawk failed on $f ----" >> "$W/dberr"
 	}
 	while IFS="$TAB" read -r kind db line field value; do
 		case "$kind" in
 		audit)
 			if [ "$value" != "repo" ] && [ ! -d "tests/run_$value" ]; then
-				echo "cawk error: $db: line $line: field $field: audit $value does not exist (tests/run_$value is missing) ----" >> "$W/dberr"
+				cawk_echo "cawk error: $db: line $line: field $field: audit $value does not exist (tests/run_$value is missing) ----" >> "$W/dberr"
 			fi
 			;;
 		context)
@@ -63,26 +65,26 @@ check_db() {
 			repo|run) ;;
 			*)
 				# the catalogs write the audit name itself (repo | run | AUDIT_NAME), the audit being tests/run_AUDIT_NAME
-				[ -d "tests/run_$value" ] || echo "cawk error: $db: line $line: field $field: $value is not an audit context (repo | run | an existing AUDIT_NAME, tests/run_$value is missing) ----" >> "$W/dberr"
+				[ -d "tests/run_$value" ] || cawk_echo "cawk error: $db: line $line: field $field: $value is not an audit context (repo | run | an existing AUDIT_NAME, tests/run_$value is missing) ----" >> "$W/dberr"
 				;;
 			esac
 			;;
 		regex)
 			printf '' | grep -Eq -- "$value" 2>/dev/null
 			if [ $? -eq 2 ]; then
-				echo "cawk error: $db: line $line: field $field: $value is not a valid extended regex ----" >> "$W/dberr"
+				cawk_echo "cawk error: $db: line $line: field $field: $value is not a valid extended regex ----" >> "$W/dberr"
 			fi
 			;;
 		file)
-			[ -f "$value" ] || echo "cawk error: $db: line $line: field $field: scope file $value does not exist ----" >> "$W/dberr"
+			[ -f "$value" ] || cawk_echo "cawk error: $db: line $line: field $field: scope file $value does not exist ----" >> "$W/dberr"
 			;;
 		collector)
-			[ -f "$DB/collectors/$value.collector.sh" ] || echo "cawk error: $db: line $line: field $field: collector script $DB/collectors/$value.collector.sh does not exist ----" >> "$W/dberr"
+			[ -f "$DB/collectors/$value.collector.sh" ] || cawk_echo "cawk error: $db: line $line: field $field: collector script $DB/collectors/$value.collector.sh does not exist ----" >> "$W/dberr"
 			;;
 		esac
 	done < "$W/req"
 	if [ -s "$W/dberr" ]; then
-		cat "$W/dberr"
+		cawk_cat "$W/dberr"
 		TOTAL=$((TOTAL + 1))
 	else
 		echo "cawk check_database $f OK ----"
@@ -90,7 +92,7 @@ check_db() {
 }
 
 missing_db() {
-	echo "cawk error: $1 is missing $2 ----"
+	cawk_echo "cawk error: $1 is missing $2 ----"
 	TOTAL=$((TOTAL + 1))
 }
 
@@ -207,7 +209,7 @@ function check_emails(line, field, list) {
 }'
 
 # ---------------------------------------------------------------------
-# db_postaudit.txt : audit
+# db_preaudit.txt and db_postaudit.txt : audit (same format)
 # ---------------------------------------------------------------------
 
 DB_POSTAUDIT='
@@ -331,7 +333,7 @@ function fail(line, msg) { printf "cawk error: %s: line %d: %s ----\n", db, line
 # check section
 # ---------------------------------------------------------------------
 
-for f in "$DB/db_sync.txt" "$DB/db_collect.txt" "$DB/db_email.txt" "$DB/db_postaudit.txt"; do
+for f in "$DB/db_sync.txt" "$DB/db_collect.txt" "$DB/db_email.txt" "$DB/db_preaudit.txt" "$DB/db_postaudit.txt"; do
 	if [ -f "$f" ]; then
 		case "$f" in
 		*/db_sync.txt) prog="$DB_SYNC" ;;
@@ -341,7 +343,7 @@ for f in "$DB/db_sync.txt" "$DB/db_collect.txt" "$DB/db_email.txt" "$DB/db_posta
 		esac
 		check_db "$f" "$prog"
 	else
-		missing_db "$f" "(see docs/CAWK_DATABASE_FORMAT.md)"
+		missing_db "$f" "(create it empty with: touch $f, see docs/CAWK_DATABASE_FORMAT.md)"
 	fi
 done
 
@@ -397,17 +399,17 @@ for f in "$DB"/data_set/*/data_set_*.txt; do
 	[ -f "$f" ] || continue
 	d=${f%/*}; d=${d##*/}
 	b=${f##*/}
-	case "$d" in run_?*) ;; *) echo "cawk error: $f: the directory must be run_<audit> ----"; TOTAL=$((TOTAL + 1)); continue ;; esac
+	case "$d" in run_?*) ;; *) cawk_echo "cawk error: $f: the directory must be run_<audit> ----"; TOTAL=$((TOTAL + 1)); continue ;; esac
 	case "$b" in
 	"data_set_${d#run_}_"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].txt) ;;
-	*) echo "cawk error: $f: the file name must be data_set_${d#run_}_YYYY-MM-DD.txt ----"; TOTAL=$((TOTAL + 1)); continue ;;
+	*) cawk_echo "cawk error: $f: the file name must be data_set_${d#run_}_YYYY-MM-DD.txt ----"; TOTAL=$((TOTAL + 1)); continue ;;
 	esac
 	fdate=${b%.txt}; fdate=${fdate##*_}
 	check_db "$f" "$DB_DATA_SET" "$fdate"
 done
 
 if [ "$TOTAL" -ne 0 ]; then
-	echo "cawk error: check_database found badly formatted lines in $TOTAL database(s), see the errors above ----"
+	cawk_echo "cawk error: check_database found badly formatted lines in $TOTAL database(s), see the errors above ----"
 	exit 1
 fi
-echo "cawk check_database done ----"
+cawk_echo "cawk check_database done ----"

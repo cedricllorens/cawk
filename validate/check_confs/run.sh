@@ -9,6 +9,7 @@ AUDIT=zz_check_confs
 SUP=cisco-ios
 fail=0
 nok() { echo "cawk error: validate/check_confs: $1 ----"; fail=1; }
+. common/cawk_tmpdir.sh
 X=$(mktemp -d) || { echo "cawk error: validate/check_confs: mktemp -d failed ----"; exit 1; }
 trap 'rm -rf "$X"; gmake delete_audit audit=$AUDIT FORCE=yes > /dev/null 2>&1' EXIT
 tmp_before=$(find tmp -maxdepth 1 -name 'check_confs.*' | wc -l)
@@ -108,7 +109,12 @@ done < "$X/detect.tsv"
 for t in aaa_user_notset aaa_config_set acl_configconsistency_set; do
 	t="$t.$SUP.gawk"
 	gmake --no-print-directory check_test_repo supplier=$SUP test=$t 2>&1 | grep ';' | LC_ALL=C sort > "$X/ref.$t" || nok "check_test_repo $t failed"
-	grep "^[^;]*;$t;" "$X/raw.csv" | LC_ALL=C sort > "$X/got.$t"
+	# check_test_repo applies exceptions/repo/exceptions.<supplier>, check_confs reads the raw results: same filter on its side
+	if [ -s "exceptions/repo/exceptions.$SUP" ]; then
+		grep "^[^;]*;$t;" "$X/raw.csv" | grep -E -v -f "exceptions/repo/exceptions.$SUP" | LC_ALL=C sort > "$X/got.$t"
+	else
+		grep "^[^;]*;$t;" "$X/raw.csv" | LC_ALL=C sort > "$X/got.$t"
+	fi
 	[ -s "$X/ref.$t" ] && cmp -s "$X/ref.$t" "$X/got.$t" || nok "$t: check_confs differs from check_test_repo"
 done
 

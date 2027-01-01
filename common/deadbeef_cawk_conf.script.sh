@@ -4,13 +4,12 @@
 # cawk is subject to an MIT open-source license
 # Please refer to the MIT license file for further information
 #
-# For %SED_VAR% like SED_GAWK_PATH, etc. please refer to
-# the file support/tests.sed for further information
-#
-# This script detects configurations older than 30 days
+# This script detects the configurations not modified for at least
+# threshold_days days (DEADBEEF_THRESHOLD_DAYS, 30 by default)
 # Such a configuration is called a deadbeef configuration
+# It is copied as is to common/deadbeef_cawk_conf.script (no sed substitution)
 #
-# Usage: deadbeef_cawk_conf.gawk threshold_days conf_file
+# Usage: deadbeef_cawk_conf.script threshold_days conf_file [conf_file ...]
 # ---------------------------------------------------------------------
 
 # Check if at least two arguments are passed

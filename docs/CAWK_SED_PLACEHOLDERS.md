@@ -1,4 +1,7 @@
-<p align="left"><img src="logo/logo-cawk.svg" width="200" alt="cawk"></p>
+<p align="left"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/cawk-lockup-dark.png">
+  <img src="logo/cawk-lockup-light.png" width="300" alt="cawk">
+</picture></p>
 
 # cawk placeholders (%SED_*)
 
@@ -10,6 +13,7 @@ Key `%SED_*` placeholders (defined in `support/tests.sed`):
 - `%SED_GAWK_PATH%` — shebang path for gawk
 - `%SED_INCLUDE_PATH%` — path to `common/common.gawk`
 - `%SED_INCLUDE_PATH_FWLIB%` — path to `common/common_hypercube-lib.gawk`
+- `%SED_ROOT_PATH%` — absolute path of the cawk root, set by the compile rule (not in `support/tests.sed`), only for `common/sync_cawk_conf.gawk.template`, which runs from `confs/run_<audit>`; `common/.cawk_root` (generated, ignored by git) triggers the recompile when the root moves
 - `%SED_CENSOR_REGEX_PATH%` — path to the generated `database/censor/censor_regex` (built from `common/censor/censor_regex_core.m4` and `database/censor/censor_regex.m4`, never edited), `@include`d by `common/censor.gawk.template`
 
 **Block indentation (vendor-specific):**

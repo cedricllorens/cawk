@@ -84,7 +84,7 @@ BEGIN {
 		}
     	}
     	printf("\n");
-    	printf("\t@find $(tmpdir) -type f -exec cat {} + | sort | uniq");
+    	printf("\t@find $(tmpdir) -type f -exec cat {} + | sort -u");
    	printf("\n");
     	printf("\t@rm -rf $(tmpdir)");
     }

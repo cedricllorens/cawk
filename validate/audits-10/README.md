@@ -10,7 +10,7 @@ What must hold:
 
 1. every parallel csv is identical to the sequential baseline of its option set, every run exits 0 without `cawk error`;
 2. the reader loop never sees `db_info.txt` or `db_exception.txt` empty or without its header (atomic rebuild);
-3. `db_info.txt`, `db_exception.txt`, `db_nist_mappings.json` and the `db_sync/collect/email/postaudit` files are back to their initial content (sorted) after the 10 deletions, with no temporary, lock or marker file left;
+3. `db_info.txt`, `db_exception.txt`, `db_nist_mappings.json` and the `db_sync/collect/email/preaudit/postaudit` files are back to their initial content (sorted) after the 10 deletions, with no temporary file left and no lock or marker created since the start of the suite (those left earlier by a failed command are ignored);
 4. an audit being assessed is protected: a second `check_run` of it, its `delete_audit` and its `clean_report_run audit=` are refused (cases skipped when the audit ended before its marker was seen);
 5. the names `repo` and `run` are refused as audit names.
 

@@ -22,9 +22,11 @@
 # usage: check_confs_report.gawk detect.tsv skipped.tsv tests.tsv results.csv
 # ------------------------------------------------------------
 
+@include "common/cawk_color.gawk.template"
+
 BEGIN {
 	if (ARGC != 5) {
-		print "cawk error: usage: check_confs_report.gawk detect.tsv skipped.tsv tests.tsv results.csv ----" > "/dev/stderr";
+		print cawk_paint("cawk error: usage: check_confs_report.gawk detect.tsv skipped.tsv tests.tsv results.csv ----", 2) > "/dev/stderr";
 		exit 1;
 	}
 	nb_detect = 0; nb_skipped = 0; nb_issue = 0; malformed = 0;
@@ -73,7 +75,7 @@ END {
 	kind = ENVIRON["CHECK_CONFS_KIND"];
 	if (kind == "regex") kind = kind ", base " ENVIRON["CHECK_CONFS_BASE"];
 	print "cawk check_confs : confs=" ENVIRON["CHECK_CONFS_SPEC"] " (" kind ") : " (nb_detect + nb_skipped) " file(s) found, " nb_detect " tested, " nb_skipped " not tested ----";
-	for (i = 1; i <= nb_skipped; i++) print skipped[i];
+	for (i = 1; i <= nb_skipped; i++) print cawk_paint(skipped[i], 1);
 	if (nb_detect == 0) exit 0;
 	print "cawk check_confs : tests of " ENVIRON["CHECK_CONFS_TESTS"] " (standard tests, no psirt, no exception) ----";
 	PROCINFO["sorted_in"] = "@ind_str_asc";
@@ -82,14 +84,14 @@ END {
 		printf "cawk check_confs : %-20s %5d conf(s) %4d test(s)  pass=%d error=%d warning=%d%s ----\n", s, confs[s], tests[s], count[s, "pass"], count[s, "error"], count[s, "warning"], other;
 	}
 	if (count["?", "pass"] + count["?", "error"] + count["?", "warning"] + count["?", "other"] > 0)
-		print "cawk warning: check_confs : " (count["?", "pass"] + count["?", "error"] + count["?", "warning"] + count["?", "other"]) " result line(s) about a file that is not in the tested confs ----";
+		print cawk_paint("cawk warning: check_confs : " (count["?", "pass"] + count["?", "error"] + count["?", "warning"] + count["?", "other"]) " result line(s) about a file that is not in the tested confs ----", 1);
 	if (nb_issue > 0) {
 		print "# errors and warnings: conf | test | status | risk | line_nb | error_line";
 		for (i = 1; i <= nb_issue; i++) print issues[i];
 	}
 	print "cawk check_confs : error high=" risks["high"] + 0 " medium=" risks["medium"] + 0 " low=" risks["low"] + 0 " info=" risks["info"] + 0 " ----";
 	if (malformed > 0) {
-		print "cawk error: check_confs : " malformed " result line(s) without the 6 fields conf;test;error_line;line_nb;risk;status (first: " first_malformed ") ----";
+		print cawk_paint("cawk error: check_confs : " malformed " result line(s) without the 6 fields conf;test;error_line;line_nb;risk;status (first: " first_malformed ") ----", 1);
 		exit 1;
 	}
 }

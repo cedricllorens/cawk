@@ -10,6 +10,8 @@
 #  in case of success, start print message with cawk test pass : and to end with OK
 # -----------------------------------------------------------------------
 
+@include "common/cawk_color.gawk.template"
+
 # splits the arguments of a call: s[i] is the char following the opening "("
 # fills args[1..n] (trimmed) and returns n; quotes and nested parentheses are
 # skipped so that commas inside strings or sub-expressions do not split
@@ -62,7 +64,7 @@ function is_literal(arg) {
 }
 
 function fail(msg) {
-    print "cawk error: " msg " NOK ----"
+    print cawk_paint("cawk error: " msg " NOK ----", 1);
     error_count++
 }
 

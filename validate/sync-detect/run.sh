@@ -22,6 +22,7 @@ fi
 gmake common/sync_cawk_conf.gawk > /dev/null 2>&1 || { echo "cawk error: sync_cawk_conf.gawk build failed ----"; exit 2; }
 [ -x common/sync_cawk_conf.gawk ] || { echo "cawk error: common/sync_cawk_conf.gawk is not executable ----"; exit 2; }
 
+. common/cawk_tmpdir.sh
 W=$(mktemp -d) || exit 2
 trap 'rm -rf "$W"' EXIT
 trap 'exit 2' INT TERM
@@ -34,7 +35,7 @@ fail=0
 for d in confs/repo/confs.*; do
 	[ -d "$d" ] || continue
 	supplier=${d#confs/repo/confs.}
-	mkdir -p "$W/out.$supplier" || exit 2
+	mkdir -p "$W/out.$supplier" && ln -s "$root/common" "$W/out.$supplier/common" || exit 2  # the gawk @include "common/..." is read from the current directory
 	( cd "$W/out.$supplier" && "$root/common/sync_cawk_conf.gawk" "$root/$d/" ".*" "$root/none" ".*" none none ) > "$W/log.$supplier" 2>&1 || {
 		echo "cawk sync-detect case error : $supplier: sync script failed"; fail=$((fail+1)); }
 done
@@ -59,7 +60,7 @@ grep -v '^[[:space:]]*\(#\|$\)' validate/sync-detect/fixtures.txt | while read -
 		echo "cawk sync-detect case error : fixture $fx listed but validate/sync-detect/fixtures/$fx does not exist"
 		continue
 	fi
-	mkdir -p "$W/fx.$fx/src" "$W/fx.$fx/out" || exit 2
+	mkdir -p "$W/fx.$fx/src" "$W/fx.$fx/out" && ln -s "$root/common" "$W/fx.$fx/out/common" || exit 2
 	cp "validate/sync-detect/fixtures/$fx" "$W/fx.$fx/src/$fx"
 	( cd "$W/fx.$fx/out" && "$root/common/sync_cawk_conf.gawk" "$W/fx.$fx/src/" ".*" "$root/none" ".*" none none ) > "$W/fx.$fx/log" 2>&1
 	got=$(find "$W/fx.$fx/out" -name "$fx" \( -type l -o -type f \) 2>/dev/null | sed 's|.*/confs\.||; s|/.*||' | head -n 1)

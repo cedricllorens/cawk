@@ -14,10 +14,10 @@ collector_init "$1" "$2" "$3"
 collector_require cp
 
 source_path=$(collector_arg source_path "")
-collector_valid_remote_path "$source_path" || { echo "cawk error: local source_path=<$source_path> must be an absolute directory (letters, digits, dot, dash, underscore, slash) ----" >&2; exit 2; }
+collector_valid_remote_path "$source_path" || { cawk_echo "cawk error: local source_path=<$source_path> must be an absolute directory (letters, digits, dot, dash, underscore, slash) ----" >&2; exit 2; }
 
 if [ ! -d "$source_path" ]; then
-	echo "cawk error: local source_path=<$source_path> is not a directory, previous configurations kept ----" >&2
+	cawk_echo "cawk error: local source_path=<$source_path> is not a directory, previous configurations kept ----" >&2
 	exit 1
 fi
 

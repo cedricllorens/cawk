@@ -8,6 +8,8 @@
 # with NIST 800-53 validation
 # ------------------------------------------------------------
 
+@include "common/cawk_color.gawk.template"
+
 BEGIN {
     FS = ";"
     OFS = ";"
@@ -32,6 +34,13 @@ BEGIN {
 	    print "audit;supplier;test_name;purpose;description;actions;nist800-53_ref;risk_level;authors" > db_file
     }
     close(db_file)
+
+    # an unreadable file (vanished or truncated copy) is an error: getline returns -1 silently, the caller (cawk_fill_files) stops the rebuild
+    if ((getline probe < test_file) < 0) {
+        print cawk_paint("cawk error: cannot read " test_file " ----", 2) > "/dev/stderr"
+        exit 1
+    }
+    close(test_file)
 
     parse_test_file(audit, test_file)
 }

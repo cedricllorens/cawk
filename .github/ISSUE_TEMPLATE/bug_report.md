@@ -59,6 +59,5 @@ paste error output or logs here
 ## Checklist
 
 - [ ] I have searched existing issues for similar reports
-- [ ] I have read [SECURITY.md](../../SECURITY.md) (if security-related)
 - [ ] I have included the cawk version and OS information
 - [ ] I have provided steps to reproduce

@@ -1,0 +1,40 @@
+#%SED_GAWK_PATH%
+
+# ------------------------------------------------------------
+# cawk is subject to a MIT open-source licence
+# please refer to the MIT licence file for further information
+#
+# for %SED_VAR% change like GAWK_PATH, etc. please refer to
+# file support/tests.sed for further information
+#
+# @test_name : global_loginblockfor_set.cisco-nxos.gawk
+# @supplier : cisco-nxos
+# @purpose : check if <system login block-for> is set
+# @description : without login blocking an attacker can try passwords on telnet and ssh without limit; accepted syntaxes: <login block-for> (NX-OS 7.0(3)I5 and earlier) and <system login block-for> (7.0(3)I6(1) and later), both with <attempts> and <within>; some platforms do not support the command and need an exception; cisco-sa-nxos-login-blockfor lists a denial of service in the command on unpatched releases
+# @actions : set <system login block-for SECONDS attempts TRIES within SECONDS> or setup exceptions (please refer to engineering/operations guidelines for further information)
+# @nist800-53_ref : AC-7 | Access Control | Ensure unsuccessful login attempts are limited
+# @risk_level : medium
+# @authors : cedric llorens
+# ------------------------------------------------------------
+
+@include %SED_INCLUDE_PATH%
+
+BEGIN {
+}
+
+BEGINFILE {
+	pass = 1;
+}
+
+/^(system )?login block-for [0-9]+ attempts [0-9]+ within [0-9]+/ {
+	print_err("global_loginblockfor_set.cisco-nxos.gawk",$0,FNR,"medium","pass");
+	pass = 0;
+	next;
+}
+
+ENDFILE {
+	if ( pass ) print_err("global_loginblockfor_set.cisco-nxos.gawk","<system login block-for> is not set",0,"medium","error");
+}
+
+END {
+}

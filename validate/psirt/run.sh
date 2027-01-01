@@ -17,6 +17,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 root=$(pwd)
 tpl=${PSIRT_TPL:-common/test_generic_psirt.gawk.template}
+. common/cawk_tmpdir.sh
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 

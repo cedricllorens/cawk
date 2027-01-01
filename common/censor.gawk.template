@@ -36,9 +36,10 @@
 # ------------------------------------------------------------
 
 @include %SED_CENSOR_REGEX_PATH%
+@include "common/cawk_color.gawk.template"
 
 function die(msg) {
-	print "cawk error: censor: " msg " ----" > "/dev/stderr"
+	print cawk_paint("cawk error: censor: " msg " ----", 2) > "/dev/stderr"
 	exit 1
 }
 

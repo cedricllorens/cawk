@@ -1,4 +1,6 @@
 #!/bin/sh
+# color of the cawk messages, only on a terminal (common/cawk_color.sh, plain echo when it is not found)
+if [ -f common/cawk_color.sh ]; then . common/cawk_color.sh; else cawk_echo() { echo "$@"; }; fi
 
 # ---------------------------------------------------------------------
 # cawk is subject to a MIT open-source licence
@@ -20,7 +22,7 @@ DS=database/data_set
 HEADER='# date;key=value;... (keys: the number_of_* of the summary without the prefix, nist_ref_coverage=covered/total, nist_<family>=covered/total)'
 
 fail() {
-	echo "cawk error: $1 ----"
+	cawk_echo "cawk error: $1 ----"
 	exit 1
 }
 
@@ -63,13 +65,13 @@ append)
 	summary="reports/run_$audit/assessment.all.summary.txt"
 	[ -f "$summary" ] || fail "$summary does not exist (run: gmake check_run audit=$audit)"
 	printf '%s' "$day" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || fail "invalid date <$day>"
-	row=$(gawk -v d="$day" '
+	row=$(gawk -i common/cawk_color.gawk.template -v d="$day" '
 	BEGIN { stats = 1; out = d }
 	/^---- security key indicators ----/ { stats = 0 }
 	stats && /^[ \t]*number_of_[a-z_]+[ \t]*=/ {
 		k = $1; sub(/^number_of_/, "", k)
 		if (k in seen) next
-		if ($3 !~ /^[0-9]+$/) { printf "cawk error: %s is not a number in the summary ----\n", $1 > "/dev/stderr"; bad = 1; exit 1 }
+		if ($3 !~ /^[0-9]+$/) { print cawk_paint(sprintf("cawk error: %s is not a number in the summary ----", $1), 2) > "/dev/stderr"; bad = 1; exit 1 }
 		seen[k] = 1; out = out ";" k "=" $3
 	}
 	/^nist_ref_coverage[ \t]*=/ && match($0, /\(([0-9]+) total, ([0-9]+) covered\)/, m) {
@@ -82,16 +84,17 @@ append)
 	END {
 		if (bad) exit 1
 		n = split("confs checks pass error warning psirt pass_high pass_medium pass_low pass_info error_high error_medium error_low error_info nist_ref_coverage", req, " ")
-		for (i = 1; i <= n; i++) if (!(req[i] in seen)) { printf "cawk error: %s is missing in the summary ----\n", req[i] > "/dev/stderr"; exit 1 }
+		for (i = 1; i <= n; i++) if (!(req[i] in seen)) { print cawk_paint(sprintf("cawk error: %s is missing in the summary ----", req[i]), 2) > "/dev/stderr"; exit 1 }
 		print out
 	}' "$summary") || fail "cannot read $summary"
 	[ -n "$row" ] || fail "empty data_set line from $summary"
 	mkdir -p "$dir" || fail "cannot create $dir"
-	echo "$row" | write_file
+	# write_file runs in the pipe: its fail only leaves that subshell, the status is tested here
+	echo "$row" | write_file || exit 1
 	# rotation: the names sort by date, the oldest files beyond KEEP are dropped
 	old=$(ls "$dir"/data_set_"$audit"_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].txt | sort | gawk -v k="$keep" '{ a[NR] = $0 } END { for (i = 1; i <= NR - k; i++) print a[i] }') || fail "cannot list $dir"
 	for o in $old; do rm -f "$o" || fail "cannot remove $o"; done
-	echo "cawk data_set $audit done, $day added ($f) ----"
+	cawk_echo "cawk data_set audit=$audit done: $day added ($f) ----"
 	;;
 *)
 	fail "unknown command <$cmd> (init, append)"

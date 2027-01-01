@@ -23,6 +23,7 @@ logging buffered 64000
 aaa authentication login default group tacacs+ local
 aaa authorization exec default group tacacs+ local
 aaa accounting commands all default start-stop group tacacs+
+aaa authentication policy lockout failure 5 window 10 duration 60
 !
 tacacs-server host 192.0.2.20 key 7 0123456789FAKE
 !
@@ -50,6 +51,14 @@ management ssh
 management api http-commands
    protocol https
    no shutdown
+!
+system control-plane
+   ip access-group CP-ACL in
+!
+ip access-list CP-ACL
+   10 permit tcp 192.0.2.0/24 any eq ssh
+   20 permit icmp any any
+   30 deny ip any any log
 !
 ip access-list MGMT-SSH
    10 permit tcp 192.0.2.0/24 any eq ssh
